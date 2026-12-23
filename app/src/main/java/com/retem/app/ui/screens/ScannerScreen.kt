@@ -490,13 +490,13 @@ fun ScannerScreen(
             )
         }
 
-        // Bottom Controls positioned cleanly above floating nav pill
+        // Bottom Controls positioned cleanly above nav bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = 86.dp, start = 40.dp, end = 40.dp),
+                .padding(bottom = 96.dp, start = 40.dp, end = 40.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {

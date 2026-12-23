@@ -191,9 +191,9 @@ private fun ReadingHistoryCard(
             Icon(
                 imageVector = PhosphorIcons.Regular.Trash,
                 contentDescription = "Delete",
-                tint = RetemTextSecondary,
+                tint = Color(0xD9FFFFFF),
                 modifier = Modifier
-                    .size(20.dp)
+                    .size(22.dp)
                     .clickable { onDelete() }
             )
         }

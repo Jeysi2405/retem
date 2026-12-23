@@ -1,22 +1,25 @@
 package com.retem.app.ui
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,9 +28,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -50,11 +57,8 @@ import com.retem.app.ui.screens.DashboardScreen
 import com.retem.app.ui.screens.HistoryScreen
 import com.retem.app.ui.screens.RatesSetupScreen
 import com.retem.app.ui.screens.ScannerScreen
-import com.retem.app.ui.theme.RetemBlue
-import com.retem.app.ui.theme.RetemCardBorder
-import com.retem.app.ui.theme.RetemCardSolid
 import com.retem.app.ui.theme.RetemDotVignetteBackground
-import com.retem.app.ui.theme.RetemTextSecondary
+import com.retem.app.ui.theme.RetemWhite
 
 private enum class RetemTab(
     val route: String,
@@ -154,55 +158,72 @@ fun RetemNavHost(viewModel: RetemViewModel) {
                 }
             }
 
-            // Snackbar above floating nav pill
+            // Snackbar above nav bar
             SnackbarHost(
                 hostState = snackbarHostState,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(bottom = 84.dp, start = 16.dp, end = 16.dp)
+                    .padding(bottom = 92.dp, start = 16.dp, end = 16.dp)
             )
 
-            // Clean floating rounded pill nav bar (zero harsh edge-to-edge wire!)
-            Box(
+            // Ultra-clean, simple bottom nav bar — no border/wire, bigger whiter icons + matched labels
+            Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 28.dp, vertical = 14.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = RetemCardSolid.copy(alpha = 0.94f),
-                    border = BorderStroke(1.dp, RetemCardBorder),
-                    shadowElevation = 12.dp
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(26.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RetemTab.entries.forEach { tab ->
-                            val selected = currentRoute == tab.route
-                            Icon(
-                                imageVector = if (selected) tab.fillIcon else tab.regularIcon,
-                                contentDescription = tab.label,
-                                tint = if (selected) RetemBlue else RetemTextSecondary,
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null
-                                    ) {
-                                        navController.navigate(tab.route) {
-                                            popUpTo(RetemTab.DASHBOARD.route) { saveState = true }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    }
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color(0xD9000000),
+                                Color(0xFA000000)
                             )
-                        }
+                        )
+                    )
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                RetemTab.entries.forEach { tab ->
+                    val selected = currentRoute == tab.route
+                    val tintColor = if (selected) RetemWhite else Color(0xCCFFFFFF)
+
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {
+                                navController.navigate(tab.route) {
+                                    popUpTo(RetemTab.DASHBOARD.route) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            }
+                            .padding(vertical = 4.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (selected) tab.fillIcon else tab.regularIcon,
+                            contentDescription = tab.label,
+                            tint = tintColor,
+                            modifier = Modifier.size(28.dp)
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = tab.label,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontSize = 14.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = tintColor
+                            ),
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
             }

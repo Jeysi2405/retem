@@ -216,8 +216,8 @@ fun RatesSetupScreen(
                         Icon(
                             imageVector = PhosphorIcons.Regular.CalendarBlank,
                             contentDescription = null,
-                            tint = RetemBlueLight,
-                            modifier = Modifier.size(18.dp)
+                            tint = RetemWhite,
+                            modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Billing Period", style = MaterialTheme.typography.titleMedium)
@@ -233,8 +233,8 @@ fun RatesSetupScreen(
                         Icon(
                             imageVector = PhosphorIcons.Regular.ArrowsClockwise,
                             contentDescription = null,
-                            tint = RetemBlueLight,
-                            modifier = Modifier.size(15.dp)
+                            tint = RetemWhite,
+                            modifier = Modifier.size(17.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("New Cycle", color = RetemWhite)
@@ -382,9 +382,9 @@ fun RatesSetupScreen(
                         Icon(
                             imageVector = PhosphorIcons.Regular.ArrowSquareOut,
                             contentDescription = "Official site",
-                            tint = RetemBlueLight,
+                            tint = RetemWhite,
                             modifier = Modifier
-                                .size(18.dp)
+                                .size(20.dp)
                                 .clickable {
                                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(elecProvider.officialSourceUrl)))
                                 }
@@ -471,9 +471,9 @@ fun RatesSetupScreen(
                         Icon(
                             imageVector = PhosphorIcons.Regular.ArrowSquareOut,
                             contentDescription = "Official site",
-                            tint = RetemBlueLight,
+                            tint = RetemWhite,
                             modifier = Modifier
-                                .size(18.dp)
+                                .size(20.dp)
                                 .clickable {
                                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(waterProvider.officialSourceUrl)))
                                 }
@@ -610,8 +610,8 @@ fun RatesSetupScreen(
                         Icon(
                             imageVector = PhosphorIcons.Regular.DownloadSimple,
                             contentDescription = null,
-                            tint = RetemBlueLight,
-                            modifier = Modifier.size(16.dp)
+                            tint = RetemWhite,
+                            modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Check", color = RetemWhite)
@@ -635,13 +635,21 @@ fun RatesSetupScreen(
                     Icon(
                         imageVector = PhosphorIcons.Regular.ListBullets,
                         contentDescription = null,
-                        tint = RetemBlueLight,
-                        modifier = Modifier.size(18.dp)
+                        tint = RetemWhite,
+                        modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Changelog", style = MaterialTheme.typography.titleMedium)
                 }
 
+                ChangelogEntry(
+                    version = "v1.1.1",
+                    items = listOf(
+                        "Cleaner, simpler bottom navigation bar",
+                        "Added labels under each nav icon",
+                        "Bigger, brighter white icons across the app"
+                    )
+                )
                 ChangelogEntry(
                     version = "v1.1.0",
                     items = listOf(

@@ -125,9 +125,9 @@ fun DashboardScreen(
                 Icon(
                     imageVector = PhosphorIcons.Regular.SlidersHorizontal,
                     contentDescription = "Settings",
-                    tint = RetemTextSecondary,
+                    tint = Color(0xE6FFFFFF),
                     modifier = Modifier
-                        .size(22.dp)
+                        .size(24.dp)
                         .clickable { onOpenRates() }
                 )
             }
@@ -287,9 +287,9 @@ private fun UtilityEstimateCard(
                 Icon(
                     imageVector = PhosphorIcons.Regular.Camera,
                     contentDescription = "Scan",
-                    tint = RetemBlueLight,
+                    tint = RetemWhite,
                     modifier = Modifier
-                        .size(20.dp)
+                        .size(22.dp)
                         .clickable { onScanClick() }
                 )
             }
@@ -381,8 +381,8 @@ private fun UtilityEstimateCard(
                     Icon(
                         imageVector = if (expanded) PhosphorIcons.Regular.CaretUp else PhosphorIcons.Regular.CaretDown,
                         contentDescription = null,
-                        tint = RetemTextSecondary,
-                        modifier = Modifier.size(16.dp)
+                        tint = Color(0xD9FFFFFF),
+                        modifier = Modifier.size(18.dp)
                     )
                 }
 
