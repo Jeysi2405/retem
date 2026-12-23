@@ -11,10 +11,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -32,13 +31,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.adamglin.PhosphorIcons
+import com.adamglin.phosphoricons.Fill
+import com.adamglin.phosphoricons.fill.ArrowCircleDown as UpdateFill
 import com.retem.app.BuildConfig
 import com.retem.app.ui.theme.RetemBlack
 import com.retem.app.ui.theme.RetemBlue
 import com.retem.app.ui.theme.RetemBlueLight
-import com.retem.app.ui.theme.RetemBlueSubtle
-import com.retem.app.ui.theme.RetemCard
 import com.retem.app.ui.theme.RetemCardBorder
+import com.retem.app.ui.theme.RetemCardSolid
 import com.retem.app.ui.theme.RetemTextSecondary
 import com.retem.app.ui.theme.RetemWhite
 import com.retem.app.updater.AppUpdateInfo
@@ -55,8 +56,8 @@ fun UpdateDialog(
 ) {
     Dialog(onDismissRequest = { if (!isDownloading) onDismiss() }) {
         Card(
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = RetemCard),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = RetemCardSolid),
             border = BorderStroke(1.dp, RetemBlue),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -66,15 +67,15 @@ fun UpdateDialog(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Default.SystemUpdate,
+                        imageVector = PhosphorIcons.Fill.UpdateFill,
                         contentDescription = null,
-                        tint = RetemBlueLight,
-                        modifier = Modifier.size(26.dp)
+                        tint = RetemBlue,
+                        modifier = Modifier.size(24.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = "May Bagong Update!",
+                            text = "Update Available",
                             style = MaterialTheme.typography.titleLarge,
                             color = RetemWhite
                         )
@@ -87,28 +88,19 @@ fun UpdateDialog(
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = RetemBlack,
                     border = BorderStroke(1.dp, RetemCardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(
+                    Text(
+                        text = updateInfo.releaseNotes,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = RetemWhite,
                         modifier = Modifier
                             .padding(12.dp)
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = "Ano ang Bago:",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = RetemBlueLight
-                        )
-                        Text(
-                            text = updateInfo.releaseNotes,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = RetemWhite
-                        )
-                    }
+                            .verticalScroll(rememberScrollState())
+                    )
                 }
 
                 if (isDownloading) {
@@ -117,30 +109,23 @@ fun UpdateDialog(
                             progress = { downloadProgress },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(8.dp)
-                                .clip(RoundedCornerShape(4.dp)),
+                                .height(6.dp)
+                                .clip(CircleShape),
                             color = RetemBlue,
                             trackColor = RetemCardBorder
                         )
                         Text(
-                            text = "Dina-download ang update... ${(downloadProgress * 100).toInt()}%",
+                            text = "${(downloadProgress * 100).toInt()}%",
                             style = MaterialTheme.typography.labelMedium,
                             color = RetemTextSecondary
                         )
                     }
                 } else if (needsInstallPermission) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = RetemBlueSubtle,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "I-enable muna ang \"Allow from this source\" sa Android Settings para ma-install ng Retem ang update.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = RetemBlueLight,
-                            modifier = Modifier.padding(10.dp)
-                        )
-                    }
+                    Text(
+                        text = "Allow app installs in Settings",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = RetemBlueLight
+                    )
                 }
 
                 Row(
@@ -151,10 +136,10 @@ fun UpdateDialog(
                         onClick = onDismiss,
                         enabled = !isDownloading,
                         border = BorderStroke(1.dp, RetemCardBorder),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = CircleShape,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Mamaya", color = RetemWhite)
+                        Text("Later", color = RetemWhite)
                     }
 
                     Button(
@@ -164,11 +149,11 @@ fun UpdateDialog(
                         },
                         enabled = !isDownloading,
                         colors = ButtonDefaults.buttonColors(containerColor = RetemBlue),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1.3f)
+                        shape = CircleShape,
+                        modifier = Modifier.weight(1.2f)
                     ) {
                         Text(
-                            text = if (needsInstallPermission) "Allow Install" else "Update Now",
+                            text = if (needsInstallPermission) "Allow" else "Update",
                             fontWeight = FontWeight.SemiBold
                         )
                     }

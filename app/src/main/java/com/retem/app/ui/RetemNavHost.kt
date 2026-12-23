@@ -1,55 +1,71 @@
 package com.retem.app.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Tune
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.adamglin.PhosphorIcons
+import com.adamglin.phosphoricons.Fill
+import com.adamglin.phosphoricons.Regular
+import com.adamglin.phosphoricons.fill.Camera as CameraFill
+import com.adamglin.phosphoricons.fill.ClockCounterClockwise as HistoryFill
+import com.adamglin.phosphoricons.fill.House as HouseFill
+import com.adamglin.phosphoricons.fill.SlidersHorizontal as SlidersFill
+import com.adamglin.phosphoricons.regular.Camera
+import com.adamglin.phosphoricons.regular.ClockCounterClockwise
+import com.adamglin.phosphoricons.regular.House
+import com.adamglin.phosphoricons.regular.SlidersHorizontal
 import com.retem.app.data.UtilityType
 import com.retem.app.ui.components.UpdateDialog
 import com.retem.app.ui.screens.DashboardScreen
 import com.retem.app.ui.screens.HistoryScreen
 import com.retem.app.ui.screens.RatesSetupScreen
 import com.retem.app.ui.screens.ScannerScreen
-import com.retem.app.ui.theme.RetemBlack
 import com.retem.app.ui.theme.RetemBlue
-import com.retem.app.ui.theme.RetemBlueSubtle
-import com.retem.app.ui.theme.RetemSurface
+import com.retem.app.ui.theme.RetemCardBorder
+import com.retem.app.ui.theme.RetemCardSolid
+import com.retem.app.ui.theme.RetemDotVignetteBackground
 import com.retem.app.ui.theme.RetemTextSecondary
-import com.retem.app.ui.theme.RetemWhite
 
 private enum class RetemTab(
     val route: String,
     val label: String,
-    val icon: ImageVector
+    val regularIcon: ImageVector,
+    val fillIcon: ImageVector
 ) {
-    DASHBOARD("dashboard", "Home", Icons.Default.Dashboard),
-    SCAN("scan", "Scan", Icons.Default.CameraAlt),
-    RATES("rates", "Rates", Icons.Default.Tune),
-    HISTORY("history", "History", Icons.Default.History)
+    DASHBOARD("dashboard", "Home", PhosphorIcons.Regular.House, PhosphorIcons.Fill.HouseFill),
+    SCAN("scan", "Scan", PhosphorIcons.Regular.Camera, PhosphorIcons.Fill.CameraFill),
+    RATES("rates", "Settings", PhosphorIcons.Regular.SlidersHorizontal, PhosphorIcons.Fill.SlidersFill),
+    HISTORY("history", "History", PhosphorIcons.Regular.ClockCounterClockwise, PhosphorIcons.Fill.HistoryFill)
 }
 
 @Composable
@@ -60,6 +76,9 @@ fun RetemNavHost(viewModel: RetemViewModel) {
     val updaterState by viewModel.updaterState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var scanUtilityTarget by remember { mutableStateOf(UtilityType.ELECTRICITY) }
+
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStackEntry?.destination?.route ?: RetemTab.DASHBOARD.route
 
     updaterState.availableUpdate?.let { updateInfo ->
         UpdateDialog(
@@ -73,9 +92,6 @@ fun RetemNavHost(viewModel: RetemViewModel) {
         )
     }
 
-    val navBackStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = navBackStackEntry?.destination?.route ?: RetemTab.DASHBOARD.route
-
     LaunchedEffect(uiState.statusMessage) {
         val msg = uiState.statusMessage
         if (msg != null) {
@@ -84,80 +100,111 @@ fun RetemNavHost(viewModel: RetemViewModel) {
         }
     }
 
-    Scaffold(
-        containerColor = RetemBlack,
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        bottomBar = {
-            NavigationBar(containerColor = RetemSurface) {
-                RetemTab.entries.forEach { tab ->
-                    val selected = currentRoute == tab.route
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = {
-                            navController.navigate(tab.route) {
-                                popUpTo(RetemTab.DASHBOARD.route) { saveState = true }
+    RetemDotVignetteBackground {
+        Box(modifier = Modifier.fillMaxSize()) {
+            NavHost(
+                navController = navController,
+                startDestination = RetemTab.DASHBOARD.route,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (currentRoute == RetemTab.SCAN.route) Modifier
+                        else Modifier.statusBarsPadding()
+                    )
+            ) {
+                composable(RetemTab.DASHBOARD.route) {
+                    DashboardScreen(
+                        uiState = uiState,
+                        onScanClick = { utility ->
+                            scanUtilityTarget = utility
+                            navController.navigate(RetemTab.SCAN.route) {
                                 launchSingleTop = true
-                                restoreState = true
                             }
                         },
-                        icon = { Icon(tab.icon, contentDescription = tab.label) },
-                        label = { Text(tab.label) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = RetemWhite,
-                            selectedTextColor = RetemBlue,
-                            indicatorColor = RetemBlueSubtle,
-                            unselectedIconColor = RetemTextSecondary,
-                            unselectedTextColor = RetemTextSecondary
-                        )
+                        onOpenRates = {
+                            navController.navigate(RetemTab.RATES.route) {
+                                launchSingleTop = true
+                            }
+                        }
+                    )
+                }
+                composable(RetemTab.SCAN.route) {
+                    ScannerScreen(
+                        viewModel = viewModel,
+                        initialUtility = scanUtilityTarget,
+                        onSaved = {
+                            navController.navigate(RetemTab.DASHBOARD.route) {
+                                popUpTo(RetemTab.DASHBOARD.route) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        }
+                    )
+                }
+                composable(RetemTab.RATES.route) {
+                    RatesSetupScreen(
+                        uiState = uiState,
+                        viewModel = viewModel
+                    )
+                }
+                composable(RetemTab.HISTORY.route) {
+                    HistoryScreen(
+                        uiState = uiState,
+                        viewModel = viewModel
                     )
                 }
             }
-        }
-    ) { innerPadding ->
-        NavHost(
-            navController = navController,
-            startDestination = RetemTab.DASHBOARD.route,
-            modifier = Modifier.padding(innerPadding)
-        ) {
-            composable(RetemTab.DASHBOARD.route) {
-                DashboardScreen(
-                    uiState = uiState,
-                    onScanClick = { utility ->
-                        scanUtilityTarget = utility
-                        navController.navigate(RetemTab.SCAN.route) {
-                            launchSingleTop = true
-                        }
-                    },
-                    onOpenRates = {
-                        navController.navigate(RetemTab.RATES.route) {
-                            launchSingleTop = true
+
+            // Snackbar above floating nav pill
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 84.dp, start = 16.dp, end = 16.dp)
+            )
+
+            // Clean floating rounded pill nav bar (zero harsh edge-to-edge wire!)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 28.dp, vertical = 14.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = RetemCardSolid.copy(alpha = 0.94f),
+                    border = BorderStroke(1.dp, RetemCardBorder),
+                    shadowElevation = 12.dp
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(26.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RetemTab.entries.forEach { tab ->
+                            val selected = currentRoute == tab.route
+                            Icon(
+                                imageVector = if (selected) tab.fillIcon else tab.regularIcon,
+                                contentDescription = tab.label,
+                                tint = if (selected) RetemBlue else RetemTextSecondary,
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) {
+                                        navController.navigate(tab.route) {
+                                            popUpTo(RetemTab.DASHBOARD.route) { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    }
+                            )
                         }
                     }
-                )
-            }
-            composable(RetemTab.SCAN.route) {
-                ScannerScreen(
-                    viewModel = viewModel,
-                    initialUtility = scanUtilityTarget,
-                    onSaved = {
-                        navController.navigate(RetemTab.DASHBOARD.route) {
-                            popUpTo(RetemTab.DASHBOARD.route) { inclusive = true }
-                            launchSingleTop = true
-                        }
-                    }
-                )
-            }
-            composable(RetemTab.RATES.route) {
-                RatesSetupScreen(
-                    uiState = uiState,
-                    viewModel = viewModel
-                )
-            }
-            composable(RetemTab.HISTORY.route) {
-                HistoryScreen(
-                    uiState = uiState,
-                    viewModel = viewModel
-                )
+                }
             }
         }
     }

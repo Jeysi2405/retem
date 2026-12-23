@@ -19,5 +19,7 @@ data class BillingCycleEntity(
     val waterRatePerCubicMeter: Double = OfficialTariffEngine.DEFAULT_CUSTOM_WATER_RATE,
     val waterFixedCharge: Double = 0.0,
     val waterFcdaPercent: Double = 0.0,
-    val waterInitialReading: Double = 0.0
+    val waterInitialReading: Double = 0.0,
+    val waterReceiptEffectiveRate: Double? = null,
+    val receiptLearnedNote: String = ""
 )

@@ -11,6 +11,7 @@ import com.retem.app.data.OfficialTariffEngine
 import com.retem.app.data.UtilityEstimate
 import com.retem.app.data.UtilityProvider
 import com.retem.app.data.UtilityType
+import com.retem.app.ocr.LearnedReceiptResult
 import com.retem.app.updater.AppUpdateInfo
 import com.retem.app.updater.AppUpdater
 import com.retem.app.updater.UpdateCheckResult
@@ -146,7 +147,8 @@ class RetemViewModel(application: Application) : AndroidViewModel(application) {
             totalDays = totalDays.toDouble(),
             customRate = cycle.waterRatePerCubicMeter,
             fixedCharge = cycle.waterFixedCharge,
-            fcdaPercent = cycle.waterFcdaPercent
+            fcdaPercent = cycle.waterFcdaPercent,
+            waterReceiptEffectiveRate = cycle.waterReceiptEffectiveRate
         )
 
         val elecWeekly = buildWeeklyPoints(cycle.electricityInitialReading, elecReadings)
@@ -181,7 +183,8 @@ class RetemViewModel(application: Application) : AndroidViewModel(application) {
         totalDays: Double,
         customRate: Double,
         fixedCharge: Double,
-        fcdaPercent: Double
+        fcdaPercent: Double,
+        waterReceiptEffectiveRate: Double? = null
     ): UtilityEstimate {
         val latestReading = readings.lastOrNull()?.readingValue ?: initialReading
         val consumedSoFar = max(0.0, latestReading - initialReading)
@@ -200,7 +203,8 @@ class RetemViewModel(application: Application) : AndroidViewModel(application) {
                 cubicMeters = consumedSoFar,
                 customRatePerCubicMeter = customRate,
                 fixedCharge = fixedCharge,
-                fcdaPercent = fcdaPercent
+                fcdaPercent = fcdaPercent,
+                receiptEffectiveRate = waterReceiptEffectiveRate
             )
         }
 
@@ -216,7 +220,8 @@ class RetemViewModel(application: Application) : AndroidViewModel(application) {
                 cubicMeters = projectedTotal,
                 customRatePerCubicMeter = customRate,
                 fixedCharge = fixedCharge,
-                fcdaPercent = fcdaPercent
+                fcdaPercent = fcdaPercent,
+                receiptEffectiveRate = waterReceiptEffectiveRate
             )
         }
 
@@ -287,24 +292,69 @@ class RetemViewModel(application: Application) : AndroidViewModel(application) {
     fun updateCycleSettings(updated: BillingCycleEntity) {
         viewModelScope.launch {
             repository.updateCycle(updated)
-            _statusMessage.value = "Na-update ang billing cycle at official rates."
+            _statusMessage.value = "Saved"
         }
     }
 
-    fun startNewMonthlyCycle(daysLength: Long = 30L) {
+    fun startNewCustomCycle(startDateMillis: Long, durationDays: Long) {
         val current = uiState.value.activeCycle
+        val safeDays = durationDays.coerceIn(1L, 730L)
         viewModelScope.launch {
             val zone = ZoneId.systemDefault()
-            val today = LocalDate.now(zone)
-            val endDate = today.plusDays(daysLength)
-            val label = "${today.format(DateTimeFormatter.ofPattern("MMM d"))} – ${endDate.format(DateTimeFormatter.ofPattern("MMM d, yyyy"))}"
+            val startDate = Instant.ofEpochMilli(startDateMillis).atZone(zone).toLocalDate()
+            val endDate = startDate.plusDays(safeDays)
+            val label = "${startDate.format(DateTimeFormatter.ofPattern("MMM d"))} – ${endDate.format(DateTimeFormatter.ofPattern("MMM d"))}"
             repository.startNewCycle(
                 label = label,
-                startDateMillis = today.atStartOfDay(zone).toInstant().toEpochMilli(),
+                startDateMillis = startDate.atStartOfDay(zone).toInstant().toEpochMilli(),
                 endDateMillis = endDate.atStartOfDay(zone).toInstant().toEpochMilli(),
                 carryOverFromCurrent = current
             )
-            _statusMessage.value = "Nagsimula na ang bagong billing cycle ($label)."
+            _statusMessage.value = "New cycle started ($safeDays days)"
+        }
+    }
+
+    fun applyLearnedReceipt(
+        result: LearnedReceiptResult,
+        confirmedRate: Double?,
+        confirmedDays: Int?
+    ) {
+        val cycle = uiState.value.activeCycle ?: return
+        viewModelScope.launch {
+            val zone = ZoneId.systemDefault()
+            val startDate = Instant.ofEpochMilli(cycle.startDateMillis).atZone(zone).toLocalDate()
+            val newEndMillis = if (confirmedDays != null && confirmedDays in 7..366) {
+                startDate.plusDays(confirmedDays.toLong()).atStartOfDay(zone).toInstant().toEpochMilli()
+            } else {
+                cycle.endDateMillis
+            }
+            val newLabel = if (confirmedDays != null && confirmedDays in 7..366) {
+                val endDate = startDate.plusDays(confirmedDays.toLong())
+                "${startDate.format(DateTimeFormatter.ofPattern("MMM d"))} – ${endDate.format(DateTimeFormatter.ofPattern("MMM d"))}"
+            } else {
+                cycle.label
+            }
+
+            val updated = when (result.utilityType) {
+                UtilityType.ELECTRICITY -> cycle.copy(
+                    label = newLabel,
+                    endDateMillis = newEndMillis,
+                    electricityProvider = result.provider.name,
+                    electricityRatePerKwh = confirmedRate ?: cycle.electricityRatePerKwh,
+                    receiptLearnedNote = "Learned ${result.provider.shortName}: ₱${"%.2f".format(confirmedRate ?: cycle.electricityRatePerKwh)}/kWh"
+                )
+                UtilityType.WATER -> cycle.copy(
+                    label = newLabel,
+                    endDateMillis = newEndMillis,
+                    waterProvider = result.provider.name,
+                    waterRatePerCubicMeter = confirmedRate ?: cycle.waterRatePerCubicMeter,
+                    waterFcdaPercent = result.fcdaPercent ?: cycle.waterFcdaPercent,
+                    waterReceiptEffectiveRate = confirmedRate,
+                    receiptLearnedNote = "Learned ${result.provider.shortName}: ₱${"%.2f".format(confirmedRate ?: cycle.waterRatePerCubicMeter)}/m³"
+                )
+            }
+            repository.updateCycle(updated)
+            _statusMessage.value = updated.receiptLearnedNote
         }
     }
 

@@ -12,19 +12,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -48,6 +43,16 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.adamglin.PhosphorIcons
+import com.adamglin.phosphoricons.Fill
+import com.adamglin.phosphoricons.Regular
+import com.adamglin.phosphoricons.fill.Camera as CameraFill
+import com.adamglin.phosphoricons.fill.Drop as DropFill
+import com.adamglin.phosphoricons.fill.Lightning as LightningFill
+import com.adamglin.phosphoricons.regular.Camera
+import com.adamglin.phosphoricons.regular.CaretDown
+import com.adamglin.phosphoricons.regular.CaretUp
+import com.adamglin.phosphoricons.regular.SlidersHorizontal
 import com.retem.app.R
 import com.retem.app.data.UtilityEstimate
 import com.retem.app.data.UtilityType
@@ -74,12 +79,13 @@ fun DashboardScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(RetemBlack)
+            .background(Color.Transparent)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .padding(horizontal = 20.dp, vertical = 14.dp)
+            .navigationBarsPadding(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Brand Header with exact Concept 3 Logo
+        // Minimal Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -88,58 +94,55 @@ fun DashboardScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Image(
                     painter = painterResource(id = R.drawable.retem_logo),
-                    contentDescription = "Retem Logo",
+                    contentDescription = "Retem",
                     modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .size(34.dp)
+                        .clip(CircleShape)
                 )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Text(
-                        text = "Retem",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = RetemWhite
-                    )
-                    Text(
-                        text = cycle?.label ?: "Active Billing Cycle",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = RetemTextSecondary
-                    )
-                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = "Retem",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = RetemWhite
+                )
             }
 
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = RetemCard,
-                border = BorderStroke(1.dp, RetemCardBorder),
-                modifier = Modifier.clickable { onOpenRates() }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    shape = CircleShape,
+                    color = RetemBlueSubtle
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Tune,
-                        contentDescription = "Rates",
-                        tint = RetemBlueLight,
-                        modifier = Modifier.size(16.dp)
+                    Text(
+                        text = "${uiState.daysRemaining}d left",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = RetemBlueLight,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Rates", style = MaterialTheme.typography.labelMedium, color = RetemWhite)
                 }
+                Icon(
+                    imageVector = PhosphorIcons.Regular.SlidersHorizontal,
+                    contentDescription = "Settings",
+                    tint = RetemTextSecondary,
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clickable { onOpenRates() }
+                )
             }
         }
 
-        // Combined Estimated Bill Hero Card
+        // Minimal Hero Estimate Card
         Card(
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = RetemCard),
-            border = BorderStroke(1.dp, RetemBlue.copy(alpha = 0.55f)),
+            border = BorderStroke(1.dp, RetemBlue.copy(alpha = 0.45f)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier.padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -147,60 +150,68 @@ fun DashboardScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "ESTIMATED END-OF-CYCLE BILL",
+                        text = "Est. Bill",
                         style = MaterialTheme.typography.labelMedium,
                         color = RetemBlueLight
                     )
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = RetemBlueSubtle
-                    ) {
-                        Text(
-                            text = "${uiState.daysRemaining} days left",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = RetemBlueLight,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
+                    Text(
+                        text = cycle?.label ?: "",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = RetemTextSecondary
+                    )
                 }
 
                 Text(
                     text = formatPeso(uiState.combinedProjectedBill),
-                    style = MaterialTheme.typography.displaySmall,
+                    style = MaterialTheme.typography.displayLarge,
                     color = RetemWhite
                 )
 
-                Text(
-                    text = "Current bill so far: ${formatPeso(uiState.combinedCurrentBill)} (Day ${uiState.daysElapsed} of ${uiState.totalDays})",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = RetemTextSecondary
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Now ${formatPeso(uiState.combinedCurrentBill)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = RetemTextSecondary
+                    )
+                    Text(
+                        text = "Day ${uiState.daysElapsed}/${uiState.totalDays}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = RetemTextSecondary
+                    )
+                }
 
                 LinearProgressIndicator(
                     progress = { uiState.progressFraction },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(4.dp)),
+                        .height(5.dp)
+                        .clip(CircleShape),
                     color = RetemBlue,
                     trackColor = RetemCardBorder
                 )
             }
         }
 
-        // Primary Scan CTA
+        // Fully Rounded Scan CTA
         Button(
             onClick = { onScanClick(UtilityType.ELECTRICITY) },
             colors = ButtonDefaults.buttonColors(containerColor = RetemBlue),
-            shape = RoundedCornerShape(16.dp),
+            shape = CircleShape,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(54.dp)
+                .height(52.dp)
         ) {
-            Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(modifier = Modifier.width(10.dp))
+            Icon(
+                imageVector = PhosphorIcons.Fill.CameraFill,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = "Scan Weekly Meter Photo",
+                text = "Scan Meter",
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 15.sp
             )
@@ -224,7 +235,7 @@ fun DashboardScreen(
             )
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(84.dp))
     }
 }
 
@@ -238,7 +249,7 @@ private fun UtilityEstimateCard(
     val isElec = estimate.utilityType == UtilityType.ELECTRICITY
 
     Card(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = RetemCard),
         border = BorderStroke(1.dp, RetemCardBorder),
         modifier = Modifier.fillMaxWidth()
@@ -253,146 +264,99 @@ private fun UtilityEstimateCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (isElec) RetemWhite.copy(alpha = 0.1f) else RetemBlueSubtle),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = if (isElec) Icons.Default.Bolt else Icons.Default.WaterDrop,
-                            contentDescription = null,
-                            tint = if (isElec) RetemWhite else RetemBlueLight,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            text = estimate.utilityType.displayName,
-                            style = MaterialTheme.typography.titleLarge
-                        )
-                        Text(
-                            text = estimate.provider.shortName,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = RetemBlueLight
-                        )
-                    }
+                    // Bare Phosphor Fill icon — NO background box!
+                    Icon(
+                        imageVector = if (isElec) PhosphorIcons.Fill.LightningFill else PhosphorIcons.Fill.DropFill,
+                        contentDescription = null,
+                        tint = if (isElec) RetemWhite else RetemBlue,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = estimate.utilityType.displayName,
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = estimate.provider.shortName,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = RetemBlueLight
+                    )
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = RetemBlack,
-                    border = BorderStroke(1.dp, RetemCardBorder),
-                    modifier = Modifier.clickable { onScanClick() }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.CameraAlt,
-                            contentDescription = "Scan",
-                            tint = RetemBlueLight,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Scan", style = MaterialTheme.typography.labelMedium, color = RetemWhite)
-                    }
-                }
+                Icon(
+                    imageVector = PhosphorIcons.Regular.Camera,
+                    contentDescription = "Scan",
+                    tint = RetemBlueLight,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clickable { onScanClick() }
+                )
             }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom
             ) {
                 Column {
-                    Text("Estimated Final Bill", style = MaterialTheme.typography.labelMedium)
                     Text(
                         text = formatPeso(estimate.projectedBill.totalBill),
                         style = MaterialTheme.typography.headlineMedium,
                         color = RetemWhite
                     )
                     Text(
-                        text = "≈ ${"%.1f".format(estimate.projectedTotalConsumption)} ${estimate.utilityType.unit} total",
-                        style = MaterialTheme.typography.bodyMedium
+                        text = "≈ ${"%.1f".format(estimate.projectedTotalConsumption)} ${estimate.utilityType.unit}",
+                        style = MaterialTheme.typography.labelMedium
                     )
                 }
 
                 Column(horizontalAlignment = Alignment.End) {
-                    Text("Consumed So Far", style = MaterialTheme.typography.labelMedium)
                     Text(
                         text = "${"%.2f".format(estimate.consumedSoFar)} ${estimate.utilityType.unit}",
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleMedium,
                         color = RetemBlueLight
                     )
                     Text(
-                        text = "Current: ${formatPeso(estimate.currentBill.totalBill)}",
-                        style = MaterialTheme.typography.bodyMedium
+                        text = formatPeso(estimate.currentBill.totalBill),
+                        style = MaterialTheme.typography.labelMedium
                     )
                 }
             }
 
-            // Readings summary
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(RetemBlack)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "Start: ${formatReadingInput(estimate.initialReading)}",
-                    style = MaterialTheme.typography.labelMedium
-                )
-                Text(
-                    text = "Latest: ${formatReadingInput(estimate.latestReading)}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = RetemWhite
-                )
-                Text(
-                    text = "Avg: ${"%.2f".format(estimate.averageDailyUsage)}/day",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = RetemBlueLight
-                )
-            }
-
-            // Simple Weekly Trend Bars if readings exist
+            // Minimal Weekly Trend Bars
             if (weeklyPoints.isNotEmpty()) {
                 val maxDelta = weeklyPoints.maxOf { it.delta }.coerceAtLeast(1.0)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Weekly Usage Trend", style = MaterialTheme.typography.labelMedium)
-                    weeklyPoints.takeLast(5).forEach { point ->
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    weeklyPoints.takeLast(4).forEach { point ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = "W${point.weekNumber}",
-                                style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier.width(30.dp)
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.width(26.dp)
                             )
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(8.dp)
-                                    .clip(RoundedCornerShape(4.dp))
+                                    .height(6.dp)
+                                    .clip(CircleShape)
                                     .background(RetemBlack)
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .fillMaxWidth((point.delta / maxDelta).toFloat().coerceIn(0.05f, 1f))
-                                        .height(8.dp)
-                                        .clip(RoundedCornerShape(4.dp))
+                                        .fillMaxWidth((point.delta / maxDelta).toFloat().coerceIn(0.06f, 1f))
+                                        .height(6.dp)
+                                        .clip(CircleShape)
                                         .background(if (isElec) RetemWhite else RetemBlue)
                                 )
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "+${"%.1f".format(point.delta)} ${estimate.utilityType.unit}",
-                                style = MaterialTheme.typography.labelMedium,
+                                text = "+${"%.1f".format(point.delta)}",
+                                style = MaterialTheme.typography.labelSmall,
                                 color = RetemWhite
                             )
                         }
@@ -400,7 +364,6 @@ private fun UtilityEstimateCard(
                 }
             }
 
-            // Expandable Official Tariff Breakdown
             if (estimate.projectedBill.lineItems.isNotEmpty()) {
                 HorizontalDivider(color = RetemCardBorder)
                 Row(
@@ -411,20 +374,20 @@ private fun UtilityEstimateCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Official Tariff Breakdown (${estimate.provider.shortName})",
+                        text = "Breakdown",
                         style = MaterialTheme.typography.labelMedium,
-                        color = RetemBlueLight
+                        color = RetemTextSecondary
                     )
                     Icon(
-                        imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        imageVector = if (expanded) PhosphorIcons.Regular.CaretUp else PhosphorIcons.Regular.CaretDown,
                         contentDescription = null,
-                        tint = RetemBlueLight,
-                        modifier = Modifier.size(18.dp)
+                        tint = RetemTextSecondary,
+                        modifier = Modifier.size(16.dp)
                     )
                 }
 
                 if (expanded) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         estimate.projectedBill.lineItems.forEach { item ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),

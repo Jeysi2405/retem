@@ -79,7 +79,9 @@ class RetemRepository(private val dao: RetemDao) {
             waterRatePerCubicMeter = carryOverFromCurrent?.waterRatePerCubicMeter ?: OfficialTariffEngine.DEFAULT_CUSTOM_WATER_RATE,
             waterFixedCharge = carryOverFromCurrent?.waterFixedCharge ?: 0.0,
             waterFcdaPercent = carryOverFromCurrent?.waterFcdaPercent ?: 0.0,
-            waterInitialReading = lastWater
+            waterInitialReading = lastWater,
+            waterReceiptEffectiveRate = carryOverFromCurrent?.waterReceiptEffectiveRate,
+            receiptLearnedNote = carryOverFromCurrent?.receiptLearnedNote ?: ""
         )
         return dao.insertCycle(newCycle)
     }

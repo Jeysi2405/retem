@@ -27,32 +27,22 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.FlashOff
-import androidx.compose.material.icons.filled.FlashOn
-import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -75,13 +65,26 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
+import com.adamglin.PhosphorIcons
+import com.adamglin.phosphoricons.Fill
+import com.adamglin.phosphoricons.Regular
+import com.adamglin.phosphoricons.fill.Camera as CameraFill
+import com.adamglin.phosphoricons.fill.CheckCircle as CheckCircleFill
+import com.adamglin.phosphoricons.fill.Drop as DropFill
+import com.adamglin.phosphoricons.fill.Flashlight as FlashlightFill
+import com.adamglin.phosphoricons.fill.Lightning as LightningFill
+import com.adamglin.phosphoricons.regular.ArrowsClockwise
+import com.adamglin.phosphoricons.regular.Camera
+import com.adamglin.phosphoricons.regular.Drop
+import com.adamglin.phosphoricons.regular.Flashlight
+import com.adamglin.phosphoricons.regular.Image
+import com.adamglin.phosphoricons.regular.Keyboard
+import com.adamglin.phosphoricons.regular.Lightning
 import com.retem.app.data.UtilityType
 import com.retem.app.ocr.MeterOcrAnalyzer
 import com.retem.app.ocr.MeterScanResult
@@ -89,7 +92,6 @@ import com.retem.app.ui.RetemViewModel
 import com.retem.app.ui.theme.RetemBlack
 import com.retem.app.ui.theme.RetemBlue
 import com.retem.app.ui.theme.RetemBlueLight
-import com.retem.app.ui.theme.RetemBlueSubtle
 import com.retem.app.ui.theme.RetemCard
 import com.retem.app.ui.theme.RetemCardBorder
 import com.retem.app.ui.theme.RetemDanger
@@ -165,14 +167,16 @@ fun ScannerScreen(
         }
     }
 
-    // Confirm / Edit screen after a photo has been scanned (or manual mode)
+    // Minimal Confirm / Manual Screen
     if (scanResult != null || manualMode) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(RetemBlack)
+                .background(Color.Transparent)
+                .statusBarsPadding()
+                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(20.dp),
+                .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Row(
@@ -181,18 +185,21 @@ fun ScannerScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (manualMode) "Manual Meter Entry" else "Confirm Scanned Reading",
+                    text = if (manualMode) "Log Reading" else "Confirm",
                     style = MaterialTheme.typography.headlineMedium
                 )
-                IconButton(
-                    onClick = {
-                        scanResult = null
-                        manualMode = false
-                        errorText = null
-                    }
-                ) {
-                    Icon(Icons.Default.Refresh, contentDescription = "Retake", tint = RetemBlueLight)
-                }
+                Icon(
+                    imageVector = PhosphorIcons.Regular.ArrowsClockwise,
+                    contentDescription = "Retake",
+                    tint = RetemBlueLight,
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clickable {
+                            scanResult = null
+                            manualMode = false
+                            errorText = null
+                        }
+                )
             }
 
             UtilityToggleRow(
@@ -205,68 +212,44 @@ fun ScannerScreen(
 
             scanResult?.savedPhotoPath?.takeIf { it.isNotBlank() }?.let { path ->
                 Card(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(containerColor = RetemCard),
                     border = BorderStroke(1.dp, RetemCardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     AsyncImage(
                         model = File(path),
-                        contentDescription = "Captured meter photo",
+                        contentDescription = "Meter photo",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(190.dp)
+                            .height(180.dp)
                     )
                 }
             }
 
-            if (scanResult != null) {
-                val detected = scanResult!!.detectedReading
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (detected != null) RetemBlueSubtle else RetemCard,
-                    border = BorderStroke(1.dp, if (detected != null) RetemBlue else RetemCardBorder)
+            if (scanResult != null && scanResult!!.candidateValues.size > 1) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text(
-                            text = if (detected != null) {
-                                "Auto-detected mula sa metro (puwedeng i-edit kung may mali):"
-                            } else {
-                                "Hindi malinaw ang digits sa litrato — i-type na lang sa ibaba o mag-retake:"
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (detected != null) RetemBlueLight else RetemTextSecondary
-                        )
-
-                        if (scanResult!!.candidateValues.size > 1) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = "Ibang numerong nakita sa metro (tap para piliin):",
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                scanResult!!.candidateValues.take(6).forEach { candidate ->
-                                    FilterChip(
-                                        selected = readingInput.toDoubleOrNull() == candidate,
-                                        onClick = {
-                                            readingInput = formatReadingInput(candidate)
-                                            errorText = null
-                                        },
-                                        label = { Text(formatReadingInput(candidate)) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = RetemBlue,
-                                            selectedLabelColor = RetemWhite,
-                                            containerColor = RetemBlack,
-                                            labelColor = RetemWhite
-                                        )
-                                    )
-                                }
+                    scanResult!!.candidateValues.take(6).forEach { candidate ->
+                        val isChosen = readingInput.toDoubleOrNull() == candidate
+                        Surface(
+                            shape = CircleShape,
+                            color = if (isChosen) RetemBlue else RetemCard,
+                            border = BorderStroke(1.dp, if (isChosen) RetemBlue else RetemCardBorder),
+                            modifier = Modifier.clickable {
+                                readingInput = formatReadingInput(candidate)
+                                errorText = null
                             }
+                        ) {
+                            Text(
+                                text = formatReadingInput(candidate),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = RetemWhite,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                            )
                         }
                     }
                 }
@@ -278,16 +261,15 @@ fun ScannerScreen(
                     readingInput = it
                     errorText = null
                 },
-                label = { Text("Meter Reading (${selectedUtility.unit})") },
-                placeholder = { Text("Hal. 4521.5") },
+                label = { Text(selectedUtility.unit) },
                 singleLine = true,
+                shape = RoundedCornerShape(18.dp),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 colors = retemTextFieldColors(),
                 textStyle = MaterialTheme.typography.headlineMedium.copy(color = RetemWhite),
                 modifier = Modifier.fillMaxWidth()
             )
 
-            // Instant delta preview
             val parsedVal = readingInput.toDoubleOrNull()
             if (previousReading != null) {
                 val delta = if (parsedVal != null) parsedVal - previousReading else null
@@ -296,13 +278,13 @@ fun ScannerScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "Huling reading: ${formatReadingInput(previousReading)} ${selectedUtility.unit}",
-                        style = MaterialTheme.typography.bodyMedium
+                        text = "Prev ${formatReadingInput(previousReading)}",
+                        style = MaterialTheme.typography.labelMedium
                     )
                     if (delta != null) {
                         Text(
-                            text = if (delta >= 0) "+${"%.2f".format(delta)} ${selectedUtility.unit}" else "Mas mababa sa huling reading!",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                            text = if (delta >= 0) "+${"%.2f".format(delta)} ${selectedUtility.unit}" else "Invalid",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                             color = if (delta >= 0) RetemSuccess else RetemDanger
                         )
                     }
@@ -312,9 +294,9 @@ fun ScannerScreen(
             OutlinedTextField(
                 value = noteInput,
                 onValueChange = { noteInput = it },
-                label = { Text("Note (Optional)") },
-                placeholder = { Text("Hal. Week 2 — madalas aircon") },
+                label = { Text("Note") },
                 singleLine = true,
+                shape = RoundedCornerShape(18.dp),
                 colors = retemTextFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -323,7 +305,7 @@ fun ScannerScreen(
                 Text(
                     text = errorText!!,
                     color = RetemDanger,
-                    style = MaterialTheme.typography.bodyMedium
+                    style = MaterialTheme.typography.labelMedium
                 )
             }
 
@@ -338,8 +320,8 @@ fun ScannerScreen(
                         errorText = null
                     },
                     border = BorderStroke(1.dp, RetemCardBorder),
-                    modifier = Modifier.weight(1f).height(52.dp),
-                    shape = RoundedCornerShape(14.dp)
+                    shape = CircleShape,
+                    modifier = Modifier.weight(1f).height(52.dp)
                 ) {
                     Text("Retake", color = RetemWhite)
                 }
@@ -348,11 +330,11 @@ fun ScannerScreen(
                     onClick = {
                         val value = readingInput.toDoubleOrNull()
                         if (value == null || value < 0.0) {
-                            errorText = "Maglagay ng valid na meter reading."
+                            errorText = "Invalid reading"
                             return@Button
                         }
                         if (previousReading != null && value < previousReading) {
-                            errorText = "Hindi puwedeng mas mababa sa huling reading (${formatReadingInput(previousReading)} ${selectedUtility.unit})."
+                            errorText = "Lower than previous (${formatReadingInput(previousReading)})"
                             return@Button
                         }
                         viewModel.saveScannedReading(
@@ -369,19 +351,25 @@ fun ScannerScreen(
                         onSaved()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = RetemBlue),
-                    modifier = Modifier.weight(1.5f).height(52.dp),
-                    shape = RoundedCornerShape(14.dp)
+                    shape = CircleShape,
+                    modifier = Modifier.weight(1.4f).height(52.dp)
                 ) {
-                    Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(
+                        imageVector = PhosphorIcons.Fill.CheckCircleFill,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Save Reading", fontWeight = FontWeight.SemiBold)
+                    Text("Save", fontWeight = FontWeight.SemiBold)
                 }
             }
+
+            Spacer(modifier = Modifier.height(84.dp))
         }
         return
     }
 
-    // Live CameraX Scanner View
+    // Minimal Full-Bleed CameraX Scanner
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -429,42 +417,38 @@ fun ScannerScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Icon(
-                    imageVector = Icons.Default.CameraAlt,
+                    imageVector = PhosphorIcons.Regular.Camera,
                     contentDescription = null,
                     tint = RetemBlue,
-                    modifier = Modifier.size(56.dp)
+                    modifier = Modifier.size(44.dp)
                 )
                 Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = "Kailangan ng Camera Permission para ma-scan ang metro",
-                    style = MaterialTheme.typography.titleLarge,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(12.dp))
                 Button(
                     onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
-                    colors = ButtonDefaults.buttonColors(containerColor = RetemBlue)
+                    colors = ButtonDefaults.buttonColors(containerColor = RetemBlue),
+                    shape = CircleShape
                 ) {
                     Text("Allow Camera")
                 }
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 OutlinedButton(
                     onClick = { manualMode = true },
-                    border = BorderStroke(1.dp, RetemCardBorder)
+                    border = BorderStroke(1.dp, RetemCardBorder),
+                    shape = CircleShape
                 ) {
-                    Text("Manual Entry Muna", color = RetemWhite)
+                    Text("Manual", color = RetemWhite)
                 }
             }
         }
 
-        // Top utility switcher + torch
+        // Top controls (utility toggle + bare torch icon)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.TopCenter)
-                .background(Color.Black.copy(alpha = 0.65f))
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .statusBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -472,16 +456,18 @@ fun ScannerScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Scan ${selectedUtility.displayName} Meter",
-                    style = MaterialTheme.typography.titleLarge
+                    text = "Scan",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = RetemWhite
                 )
-                IconButton(onClick = { torchEnabled = !torchEnabled }) {
-                    Icon(
-                        imageVector = if (torchEnabled) Icons.Default.FlashOn else Icons.Default.FlashOff,
-                        contentDescription = "Flashlight",
-                        tint = if (torchEnabled) RetemBlueLight else RetemWhite
-                    )
-                }
+                Icon(
+                    imageVector = if (torchEnabled) PhosphorIcons.Fill.FlashlightFill else PhosphorIcons.Regular.Flashlight,
+                    contentDescription = "Flashlight",
+                    tint = if (torchEnabled) RetemBlueLight else RetemWhite,
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clickable { torchEnabled = !torchEnabled }
+                )
             }
             UtilityToggleRow(
                 selected = selectedUtility,
@@ -489,61 +475,43 @@ fun ScannerScreen(
             )
         }
 
-        // Guided center alignment box for meter digits
+        // Clean blue focus box (zero hint text!)
         if (hasCameraPermission) {
-            Column(
-                modifier = Modifier.align(Alignment.Center),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.84f)
-                        .height(110.dp)
-                        .border(
-                            width = 2.dp,
-                            color = RetemBlue,
-                            shape = RoundedCornerShape(16.dp)
-                        )
-                        .background(RetemBlue.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = Color.Black.copy(alpha = 0.72f)
-                ) {
-                    Text(
-                        text = "Itapat ang digits ng metro sa loob ng blue box",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = RetemWhite,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .fillMaxWidth(0.84f)
+                    .height(108.dp)
+                    .border(
+                        width = 2.dp,
+                        color = RetemBlue,
+                        shape = RoundedCornerShape(20.dp)
                     )
-                }
-            }
+            )
         }
 
-        // Bottom controls: Gallery, Capture Shutter, Manual
+        // Bottom Controls positioned cleanly above floating nav pill
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
-                .background(Color.Black.copy(alpha = 0.78f))
-                .padding(horizontal = 24.dp, vertical = 20.dp),
+                .navigationBarsPadding()
+                .padding(bottom = 86.dp, start = 40.dp, end = 40.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.clickable { galleryLauncher.launch("image/*") }
-            ) {
-                Icon(Icons.Default.PhotoLibrary, contentDescription = "Gallery", tint = RetemWhite)
-                Spacer(modifier = Modifier.height(4.dp))
-                Text("Gallery", style = MaterialTheme.typography.labelMedium, color = RetemWhite)
-            }
+            Icon(
+                imageVector = PhosphorIcons.Regular.Image,
+                contentDescription = "Gallery",
+                tint = RetemWhite,
+                modifier = Modifier
+                    .size(26.dp)
+                    .clickable { galleryLauncher.launch("image/*") }
+            )
 
-            // Capture Shutter Button
             Box(
                 modifier = Modifier
-                    .size(72.dp)
+                    .size(68.dp)
                     .clip(CircleShape)
                     .background(RetemWhite)
                     .padding(4.dp)
@@ -586,44 +554,31 @@ fun ScannerScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.CameraAlt,
-                    contentDescription = "Capture Meter",
+                    imageVector = PhosphorIcons.Fill.CameraFill,
+                    contentDescription = "Capture",
                     tint = RetemWhite,
-                    modifier = Modifier.size(30.dp)
+                    modifier = Modifier.size(28.dp)
                 )
             }
 
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.clickable { manualMode = true }
-            ) {
-                Text(
-                    text = "123",
-                    fontWeight = FontWeight.Bold,
-                    color = RetemBlueLight,
-                    fontSize = 18.sp
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text("Manual", style = MaterialTheme.typography.labelMedium, color = RetemWhite)
-            }
+            Icon(
+                imageVector = PhosphorIcons.Regular.Keyboard,
+                contentDescription = "Manual",
+                tint = RetemWhite,
+                modifier = Modifier
+                    .size(26.dp)
+                    .clickable { manualMode = true }
+            )
         }
 
         if (isProcessingOcr) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.78f)),
+                    .background(Color.Black.copy(alpha = 0.72f)),
                 contentAlignment = Alignment.Center
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(color = RetemBlue)
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Text(
-                        text = "Binabasa ang numero sa metro...",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = RetemWhite
-                    )
-                }
+                CircularProgressIndicator(color = RetemBlue)
             }
         }
     }
@@ -641,7 +596,7 @@ fun UtilityToggleRow(
         UtilityType.entries.forEach { type ->
             val isSelected = selected == type
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = CircleShape,
                 color = if (isSelected) RetemBlue else RetemCard,
                 border = BorderStroke(1.dp, if (isSelected) RetemBlue else RetemCardBorder),
                 modifier = Modifier
@@ -649,20 +604,26 @@ fun UtilityToggleRow(
                     .clickable { onSelect(type) }
             ) {
                 Row(
-                    modifier = Modifier.padding(vertical = 10.dp, horizontal = 12.dp),
+                    modifier = Modifier.padding(vertical = 10.dp, horizontal = 14.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val icon = when {
+                        type == UtilityType.ELECTRICITY && isSelected -> PhosphorIcons.Fill.LightningFill
+                        type == UtilityType.ELECTRICITY -> PhosphorIcons.Regular.Lightning
+                        isSelected -> PhosphorIcons.Fill.DropFill
+                        else -> PhosphorIcons.Regular.Drop
+                    }
                     Icon(
-                        imageVector = if (type == UtilityType.ELECTRICITY) Icons.Default.Bolt else Icons.Default.WaterDrop,
+                        imageVector = icon,
                         contentDescription = null,
                         tint = RetemWhite,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "${type.displayName} (${type.unit})",
-                        style = MaterialTheme.typography.titleMedium,
+                        text = type.displayName,
+                        style = MaterialTheme.typography.labelLarge,
                         color = RetemWhite
                     )
                 }
