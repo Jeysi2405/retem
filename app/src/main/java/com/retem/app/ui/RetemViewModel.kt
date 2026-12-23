@@ -38,7 +38,9 @@ data class UpdaterUiState(
     val isDownloading: Boolean = false,
     val downloadProgress: Float = 0f,
     val downloadedApkFile: File? = null,
-    val needsInstallPermission: Boolean = false
+    val needsInstallPermission: Boolean = false,
+    val autoCheckEnabled: Boolean = true,
+    val lastStatusText: String? = null
 )
 
 data class WeeklyPoint(
@@ -70,15 +72,20 @@ data class RetemUiState(
 class RetemViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = (application as RetemApp).repository
+    private val prefs = application.getSharedPreferences("retem_prefs", Context.MODE_PRIVATE)
     private val _statusMessage = MutableStateFlow<String?>(null)
-    private val _updaterState = MutableStateFlow(UpdaterUiState())
+    private val _updaterState = MutableStateFlow(
+        UpdaterUiState(autoCheckEnabled = prefs.getBoolean("auto_check_updates", true))
+    )
     val updaterState: StateFlow<UpdaterUiState> = _updaterState.asStateFlow()
 
     init {
         viewModelScope.launch {
             repository.ensureActiveCycleExists()
         }
-        checkForUpdates(silent = true)
+        if (_updaterState.value.autoCheckEnabled) {
+            checkForUpdates(silent = true)
+        }
     }
 
     private val activeCycleFlow = repository.observeActiveCycle()
@@ -369,6 +376,11 @@ class RetemViewModel(application: Application) : AndroidViewModel(application) {
         _statusMessage.value = null
     }
 
+    fun setAutoCheckUpdates(enabled: Boolean) {
+        prefs.edit().putBoolean("auto_check_updates", enabled).apply()
+        _updaterState.value = _updaterState.value.copy(autoCheckEnabled = enabled)
+    }
+
     fun checkForUpdates(silent: Boolean = false) {
         if (_updaterState.value.isChecking || _updaterState.value.isDownloading) return
         viewModelScope.launch {
@@ -378,17 +390,24 @@ class RetemViewModel(application: Application) : AndroidViewModel(application) {
                     _updaterState.value = _updaterState.value.copy(
                         isChecking = false,
                         availableUpdate = result.info,
-                        needsInstallPermission = false
+                        needsInstallPermission = false,
+                        lastStatusText = "Update available: v${result.info.latestVersion}"
                     )
                 }
                 is UpdateCheckResult.UpToDate -> {
-                    _updaterState.value = _updaterState.value.copy(isChecking = false)
+                    _updaterState.value = _updaterState.value.copy(
+                        isChecking = false,
+                        lastStatusText = "Up to date"
+                    )
                     if (!silent) {
                         _statusMessage.value = "Updated na ang Retem (v${result.currentVersion})."
                     }
                 }
                 is UpdateCheckResult.Error -> {
-                    _updaterState.value = _updaterState.value.copy(isChecking = false)
+                    _updaterState.value = _updaterState.value.copy(
+                        isChecking = false,
+                        lastStatusText = result.message
+                    )
                     if (!silent) {
                         _statusMessage.value = result.message
                     }

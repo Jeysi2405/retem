@@ -65,6 +65,7 @@ import com.adamglin.phosphoricons.fill.Receipt as ReceiptFill
 import com.adamglin.phosphoricons.regular.ArrowSquareOut
 import com.adamglin.phosphoricons.regular.ArrowsClockwise
 import com.adamglin.phosphoricons.regular.CalendarBlank
+import com.adamglin.phosphoricons.regular.CaretRight
 import com.adamglin.phosphoricons.regular.DownloadSimple
 import com.adamglin.phosphoricons.regular.ListBullets
 import com.retem.app.BuildConfig
@@ -95,7 +96,9 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun RatesSetupScreen(
     uiState: RetemUiState,
-    viewModel: RetemViewModel
+    viewModel: RetemViewModel,
+    onOpenUpdater: () -> Unit,
+    onOpenChangelog: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -575,52 +578,8 @@ fun RatesSetupScreen(
             Text("Save", fontWeight = FontWeight.SemiBold)
         }
 
-        // 5. App Updates
+        // 5. Dedicated App Updates & Changelog Navigation Card
         val updaterState by viewModel.updaterState.collectAsStateWithLifecycle()
-        Card(
-            shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = RetemCard),
-            border = BorderStroke(1.dp, RetemCardBorder),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text("Updates", style = MaterialTheme.typography.titleMedium)
-                    Text("v${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.labelMedium)
-                }
-                OutlinedButton(
-                    onClick = { viewModel.checkForUpdates(silent = false) },
-                    enabled = !updaterState.isChecking,
-                    border = BorderStroke(1.dp, RetemBlue),
-                    shape = CircleShape
-                ) {
-                    if (updaterState.isChecking) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = RetemBlueLight
-                        )
-                    } else {
-                        Icon(
-                            imageVector = PhosphorIcons.Regular.DownloadSimple,
-                            contentDescription = null,
-                            tint = RetemWhite,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Check", color = RetemWhite)
-                    }
-                }
-            }
-        }
-
-        // 6. Short Changelog in Settings
         Card(
             shape = RoundedCornerShape(22.dp),
             colors = CardDefaults.cardColors(containerColor = RetemCard),
@@ -629,69 +588,71 @@ fun RatesSetupScreen(
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenUpdater() }
+                        .padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = PhosphorIcons.Regular.DownloadSimple,
+                            contentDescription = null,
+                            tint = RetemWhite,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text("App Updates", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = updaterState.availableUpdate?.let { "v${it.latestVersion} available" }
+                                    ?: "v${BuildConfig.VERSION_NAME}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (updaterState.availableUpdate != null) RetemBlueLight else RetemTextSecondary
+                            )
+                        }
+                    }
                     Icon(
-                        imageVector = PhosphorIcons.Regular.ListBullets,
+                        imageVector = PhosphorIcons.Regular.CaretRight,
                         contentDescription = null,
                         tint = RetemWhite,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Changelog", style = MaterialTheme.typography.titleMedium)
                 }
 
-                ChangelogEntry(
-                    version = "v1.1.1",
-                    items = listOf(
-                        "Cleaner, simpler bottom navigation bar",
-                        "Added labels under each nav icon",
-                        "Bigger, brighter white icons across the app"
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenChangelog() }
+                        .padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = PhosphorIcons.Regular.ListBullets,
+                            contentDescription = null,
+                            tint = RetemWhite,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text("Changelog", style = MaterialTheme.typography.titleMedium)
+                    }
+                    Icon(
+                        imageVector = PhosphorIcons.Regular.CaretRight,
+                        contentDescription = null,
+                        tint = RetemWhite,
+                        modifier = Modifier.size(18.dp)
                     )
-                )
-                ChangelogEntry(
-                    version = "v1.1.0",
-                    items = listOf(
-                        "Cleaner minimal layout with Google Sans and Phosphor icons",
-                        "Dot-vignette dark background and floating rounded nav bar",
-                        "Owner-set billing start date and duration",
-                        "Learn rates directly from water and electric billing receipts"
-                    )
-                )
-                ChangelogEntry(
-                    version = "v1.0.0",
-                    items = listOf(
-                        "Weekly water & electric meter photo scanner",
-                        "Official Meralco, Maynilad & Manila Water bill estimator",
-                        "Built-in GitHub in-app updater"
-                    )
-                )
+                }
             }
         }
 
         Spacer(modifier = Modifier.height(84.dp))
-    }
-}
-
-@Composable
-private fun ChangelogEntry(
-    version: String,
-    items: List<String>
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(
-            text = version,
-            style = MaterialTheme.typography.labelMedium,
-            color = RetemBlueLight
-        )
-        items.forEach { bullet ->
-            Text(
-                text = "• $bullet",
-                style = MaterialTheme.typography.bodyMedium,
-                color = RetemTextSecondary
-            )
-        }
     }
 }
 
