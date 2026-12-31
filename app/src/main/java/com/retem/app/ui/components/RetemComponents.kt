@@ -1,8 +1,13 @@
 package com.retem.app.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,6 +74,28 @@ fun RetemCardSurface(
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier.fillMaxWidth(),
         content = content
+    )
+}
+
+@Composable
+fun RetemSkeletonBlock(
+    modifier: Modifier = Modifier,
+    radius: Dp = RetemCardRadius
+) {
+    val transition = rememberInfiniteTransition(label = "skeleton")
+    val alpha by transition.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 0.9f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "skeleton_alpha"
+    )
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(radius))
+            .background(RetemCardElevated.copy(alpha = alpha))
     )
 }
 
@@ -216,7 +243,7 @@ fun RetemConfirmDialog(
             colors = CardDefaults.cardColors(containerColor = RetemCardSolid),
             border = BorderStroke(
                 1.dp,
-                if (isDestructive) RetemDanger.copy(alpha = 0.55f) else RetemBlue.copy(alpha = 0.65f)
+                if (isDestructive) RetemDanger.copy(alpha = 0.6f) else RetemBlue.copy(alpha = 0.65f)
             ),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -272,14 +299,18 @@ fun retemInputColors(containerColor: Color = RetemCardElevated) = OutlinedTextFi
     focusedBorderColor = RetemBlue,
     unfocusedBorderColor = RetemCardBorder,
     disabledBorderColor = RetemCardBorder,
+    errorBorderColor = RetemDanger,
     focusedLabelColor = RetemBlueLight,
     unfocusedLabelColor = RetemTextSecondary,
     disabledLabelColor = RetemTextSecondary,
+    errorLabelColor = RetemDanger,
     cursorColor = RetemBlue,
     focusedTextColor = RetemWhite,
     unfocusedTextColor = RetemWhite,
     disabledTextColor = RetemWhite,
+    errorTextColor = RetemWhite,
     focusedContainerColor = containerColor,
     unfocusedContainerColor = containerColor,
-    disabledContainerColor = containerColor
+    disabledContainerColor = containerColor,
+    errorContainerColor = containerColor
 )

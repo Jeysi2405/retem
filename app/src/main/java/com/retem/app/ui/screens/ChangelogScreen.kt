@@ -41,8 +41,20 @@ private data class ReleaseLog(
 
 private val RetemReleases = listOf(
     ReleaseLog(
-        version = "v1.2.0",
+        version = "v1.4.0",
         tag = "Latest",
+        items = listOf(
+            "Reduced APK size by over 70% using R8 shrinking, resource shrinking, and arm64-v8a packaging while keeping 100% offline OCR",
+            "Switched to an ultra-flat solid dark theme with high-contrast cards, branded splash screen, skeleton loading, and subtle haptics",
+            "Added skippable 1-screen Quick Setup on first launch and fixed the first-reading baseline flow",
+            "Upgraded Home with daily averages, direct Scan Kuryente and Scan Tubig buttons, expired-cycle banner, and bill sharing",
+            "Added camera tap-to-focus, 1x and 2x zoom controls, pinch-to-zoom, and system back navigation on Scan",
+            "Grouped History readings by billing cycle, added tap-to-edit reading, and cleaned up deleted or unsaved meter photos",
+            "Fixed DatePicker timezone date shift, sticky water receipt rates, locale formatting, and added Fixed Charge support in Settings"
+        )
+    ),
+    ReleaseLog(
+        version = "v1.2.0",
         items = listOf(
             "Cleaned up spacing, typography, card borders, and touch targets across all screens",
             "Reordered bottom navigation tabs with History before Settings and smoother active states",

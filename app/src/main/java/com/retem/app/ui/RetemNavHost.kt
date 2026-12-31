@@ -1,5 +1,6 @@
 package com.retem.app.ui
 
+import android.content.Intent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -40,7 +41,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -67,14 +70,15 @@ import com.retem.app.ui.screens.AppUpdaterScreen
 import com.retem.app.ui.screens.ChangelogScreen
 import com.retem.app.ui.screens.DashboardScreen
 import com.retem.app.ui.screens.HistoryScreen
+import com.retem.app.ui.screens.QuickSetupScreen
 import com.retem.app.ui.screens.RatesSetupScreen
 import com.retem.app.ui.screens.ScannerScreen
+import com.retem.app.ui.theme.RetemBackground
 import com.retem.app.ui.theme.RetemBlue
 import com.retem.app.ui.theme.RetemBlueLight
 import com.retem.app.ui.theme.RetemBlueSubtle
 import com.retem.app.ui.theme.RetemCardBorder
 import com.retem.app.ui.theme.RetemCardSolid
-import com.retem.app.ui.theme.RetemDotVignetteBackground
 import com.retem.app.ui.theme.RetemWhite
 
 private const val ROUTE_UPDATER = "updater"
@@ -95,6 +99,7 @@ private enum class RetemTab(
 @Composable
 fun RetemNavHost(viewModel: RetemViewModel) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val navController = rememberNavController()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val updaterState by viewModel.updaterState.collectAsStateWithLifecycle()
@@ -104,9 +109,13 @@ fun RetemNavHost(viewModel: RetemViewModel) {
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: RetemTab.DASHBOARD.route
-    val showFloatingNav = currentRoute != ROUTE_UPDATER && currentRoute != ROUTE_CHANGELOG
+    val showQuickSetup = !uiState.isLoading && uiState.showQuickSetup
+    val showFloatingNav = !showQuickSetup && currentRoute != ROUTE_UPDATER && currentRoute != ROUTE_CHANGELOG
 
     fun navigateToTab(route: String) {
+        if (currentRoute != route) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
         navController.navigate(route) {
             popUpTo(RetemTab.DASHBOARD.route) { saveState = true }
             launchSingleTop = true
@@ -114,8 +123,8 @@ fun RetemNavHost(viewModel: RetemViewModel) {
         }
     }
 
-    // Show update dialog only when not already viewing the dedicated App Updates screen
-    if (currentRoute != ROUTE_UPDATER) {
+    // Show update dialog only when not on Quick Setup or the dedicated App Updates screen
+    if (!showQuickSetup && currentRoute != ROUTE_UPDATER) {
         updaterState.availableUpdate?.let { updateInfo ->
             UpdateDialog(
                 updateInfo = updateInfo,
@@ -137,77 +146,106 @@ fun RetemNavHost(viewModel: RetemViewModel) {
         }
     }
 
-    RetemDotVignetteBackground {
+    RetemBackground {
         Box(modifier = Modifier.fillMaxSize()) {
-            NavHost(
-                navController = navController,
-                startDestination = RetemTab.DASHBOARD.route,
-                enterTransition = { fadeIn(animationSpec = tween(180)) },
-                exitTransition = { fadeOut(animationSpec = tween(140)) },
-                modifier = Modifier.fillMaxSize()
-            ) {
-                composable(RetemTab.DASHBOARD.route) {
-                    DashboardScreen(
-                        uiState = uiState,
-                        onScanClick = { utility ->
-                            scanUtilityTarget = utility
-                            scanLaunchNonce += 1
-                            navigateToTab(RetemTab.SCAN.route)
-                        },
-                        onOpenRates = {
-                            navigateToTab(RetemTab.RATES.route)
-                        }
-                    )
-                }
-                composable(RetemTab.SCAN.route) {
-                    ScannerScreen(
-                        viewModel = viewModel,
-                        initialUtility = scanUtilityTarget,
-                        launchNonce = scanLaunchNonce,
-                        onSaved = {
-                            navController.navigate(RetemTab.DASHBOARD.route) {
-                                popUpTo(RetemTab.DASHBOARD.route) { inclusive = true }
-                                launchSingleTop = true
+            if (showQuickSetup) {
+                QuickSetupScreen(
+                    onComplete = { elecProvider, elecStart, waterProvider, waterStart, days ->
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        viewModel.completeQuickSetup(
+                            elecProvider = elecProvider,
+                            elecInitialReading = elecStart,
+                            waterProvider = waterProvider,
+                            waterInitialReading = waterStart,
+                            durationDays = days
+                        )
+                    },
+                    onSkip = { viewModel.skipQuickSetup() }
+                )
+            } else {
+                NavHost(
+                    navController = navController,
+                    startDestination = RetemTab.DASHBOARD.route,
+                    enterTransition = { fadeIn(animationSpec = tween(170)) },
+                    exitTransition = { fadeOut(animationSpec = tween(130)) },
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    composable(RetemTab.DASHBOARD.route) {
+                        DashboardScreen(
+                            uiState = uiState,
+                            onScanClick = { utility ->
+                                scanUtilityTarget = utility
+                                scanLaunchNonce += 1
+                                navigateToTab(RetemTab.SCAN.route)
+                            },
+                            onOpenRates = {
+                                navigateToTab(RetemTab.RATES.route)
+                            },
+                            onShareBill = {
+                                val summary = viewModel.buildBillSummaryText()
+                                val intent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, "Retem Utility Estimate")
+                                    putExtra(Intent.EXTRA_TEXT, summary)
+                                }
+                                context.startActivity(Intent.createChooser(intent, "Share Bill Summary"))
+                            },
+                            onStartNextCycle = {
+                                val days = uiState.totalDays.toLong().coerceIn(1L, 730L)
+                                viewModel.startNewCustomCycle(System.currentTimeMillis(), days)
                             }
-                        }
-                    )
-                }
-                composable(RetemTab.HISTORY.route) {
-                    HistoryScreen(
-                        uiState = uiState,
-                        viewModel = viewModel
-                    )
-                }
-                composable(RetemTab.RATES.route) {
-                    RatesSetupScreen(
-                        uiState = uiState,
-                        viewModel = viewModel,
-                        onOpenUpdater = {
-                            navController.navigate(ROUTE_UPDATER) {
-                                launchSingleTop = true
+                        )
+                    }
+                    composable(RetemTab.SCAN.route) {
+                        ScannerScreen(
+                            viewModel = viewModel,
+                            initialUtility = scanUtilityTarget,
+                            launchNonce = scanLaunchNonce,
+                            onSaved = {
+                                navController.navigate(RetemTab.DASHBOARD.route) {
+                                    popUpTo(RetemTab.DASHBOARD.route) { inclusive = true }
+                                    launchSingleTop = true
+                                }
                             }
-                        },
-                        onOpenChangelog = {
-                            navController.navigate(ROUTE_CHANGELOG) {
-                                launchSingleTop = true
+                        )
+                    }
+                    composable(RetemTab.HISTORY.route) {
+                        HistoryScreen(
+                            uiState = uiState,
+                            viewModel = viewModel
+                        )
+                    }
+                    composable(RetemTab.RATES.route) {
+                        RatesSetupScreen(
+                            uiState = uiState,
+                            viewModel = viewModel,
+                            onOpenUpdater = {
+                                navController.navigate(ROUTE_UPDATER) {
+                                    launchSingleTop = true
+                                }
+                            },
+                            onOpenChangelog = {
+                                navController.navigate(ROUTE_CHANGELOG) {
+                                    launchSingleTop = true
+                                }
                             }
-                        }
-                    )
-                }
-                composable(ROUTE_UPDATER) {
-                    AppUpdaterScreen(
-                        viewModel = viewModel,
-                        onBack = { navController.popBackStack() }
-                    )
-                }
-                composable(ROUTE_CHANGELOG) {
-                    ChangelogScreen(
-                        onBack = { navController.popBackStack() }
-                    )
+                        )
+                    }
+                    composable(ROUTE_UPDATER) {
+                        AppUpdaterScreen(
+                            viewModel = viewModel,
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
+                    composable(ROUTE_CHANGELOG) {
+                        ChangelogScreen(
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
                 }
             }
 
-            // Soft dark fade behind the floating nav bar so scrolled content doesn't collide visually
+            // Soft bottom fade behind floating nav bar on non-camera screens
             if (showFloatingNav && currentRoute != RetemTab.SCAN.route) {
                 Box(
                     modifier = Modifier
@@ -218,15 +256,15 @@ fun RetemNavHost(viewModel: RetemViewModel) {
                             Brush.verticalGradient(
                                 colors = listOf(
                                     Color.Transparent,
-                                    Color(0xD9000000),
-                                    Color(0xF5000000)
+                                    Color(0xE0000000),
+                                    Color(0xFF000000)
                                 )
                             )
                         )
                 )
             }
 
-            // Custom dark pill snackbar above floating nav bar
+            // Custom solid dark pill snackbar
             SnackbarHost(
                 hostState = snackbarHostState,
                 modifier = Modifier
@@ -237,7 +275,7 @@ fun RetemNavHost(viewModel: RetemViewModel) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = RetemCardSolid,
-                    border = BorderStroke(1.dp, RetemBlue.copy(alpha = 0.5f)),
+                    border = BorderStroke(1.dp, RetemBlue.copy(alpha = 0.55f)),
                     shadowElevation = 10.dp
                 ) {
                     Text(
@@ -249,7 +287,7 @@ fun RetemNavHost(viewModel: RetemViewModel) {
                 }
             }
 
-            // Floating rounded pill nav bar with animated active screen indicator
+            // Floating solid rounded pill navigation bar
             if (showFloatingNav) {
                 Box(
                     modifier = Modifier
@@ -261,7 +299,7 @@ fun RetemNavHost(viewModel: RetemViewModel) {
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = RetemCardSolid.copy(alpha = 0.96f),
+                        color = RetemCardSolid,
                         border = BorderStroke(1.dp, RetemCardBorder),
                         shadowElevation = 14.dp,
                         modifier = Modifier.fillMaxWidth()
@@ -281,7 +319,7 @@ fun RetemNavHost(viewModel: RetemViewModel) {
                                     label = "nav_pill_bg"
                                 )
                                 val pillBorder by animateColorAsState(
-                                    targetValue = if (selected) RetemBlue.copy(alpha = 0.35f) else Color.Transparent,
+                                    targetValue = if (selected) RetemBlue.copy(alpha = 0.4f) else Color.Transparent,
                                     animationSpec = tween(180),
                                     label = "nav_pill_border"
                                 )

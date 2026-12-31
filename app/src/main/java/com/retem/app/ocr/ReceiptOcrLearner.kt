@@ -1,7 +1,6 @@
 package com.retem.app.ocr
 
 import android.content.Context
-import android.graphics.BitmapFactory
 import android.net.Uri
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
@@ -32,6 +31,8 @@ data class LearnedReceiptResult(
 
 object ReceiptOcrLearner {
 
+    private const val MAX_RECEIPT_IMAGE_DIMENSION = 2000
+
     private val recognizer by lazy {
         TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
     }
@@ -42,21 +43,24 @@ object ReceiptOcrLearner {
         fallbackUtility: UtilityType = UtilityType.ELECTRICITY
     ): LearnedReceiptResult = withContext(Dispatchers.IO) {
         val tempFile = File(context.cacheDir, "receipt_import_${System.currentTimeMillis()}.jpg")
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            FileOutputStream(tempFile).use { output ->
-                input.copyTo(output)
+        try {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(tempFile).use { output ->
+                    input.copyTo(output)
+                }
             }
+            analyzeReceiptFile(tempFile, fallbackUtility)
+        } finally {
+            tempFile.delete()
         }
-        val result = analyzeReceiptFile(tempFile, fallbackUtility)
-        tempFile.delete()
-        result
     }
 
     suspend fun analyzeReceiptFile(
         file: File,
         fallbackUtility: UtilityType = UtilityType.ELECTRICITY
     ): LearnedReceiptResult = withContext(Dispatchers.IO) {
-        val bitmap = BitmapFactory.decodeFile(file.absolutePath)
+        // Safely downsample + apply EXIF rotation so sideways high-res receipts parse reliably
+        val bitmap = MeterOcrAnalyzer.decodeUprightBitmap(file.absolutePath, MAX_RECEIPT_IMAGE_DIMENSION)
             ?: return@withContext LearnedReceiptResult(
                 utilityType = fallbackUtility,
                 provider = if (fallbackUtility == UtilityType.ELECTRICITY) UtilityProvider.MERALCO else UtilityProvider.MAYNILAD,
@@ -141,7 +145,6 @@ object ReceiptOcrLearner {
             Regex("(\\d+(?:,\\d{3})*(?:\\.\\d{1,2})?)\\s*(?:cu\\.?\\s*m\\.?|m3|m³|cbm)", RegexOption.IGNORE_CASE)
         }
 
-        // First look for explicit consumption labels
         for (i in lines.indices) {
             val line = lines[i]
             val l = line.lowercase(Locale.ROOT)
@@ -183,7 +186,6 @@ object ReceiptOcrLearner {
             }
         }
 
-        // Fallback: largest plausible 2-decimal currency amount
         val allAmounts = lines.flatMap { line ->
             moneyRegex.findAll(line).mapNotNull { parseNumber(it.groupValues[1]) }.toList()
         }.filter { it >= 50.0 && it < 500_000.0 }
@@ -218,13 +220,11 @@ object ReceiptOcrLearner {
     }
 
     private fun extractBillingDays(rawText: String): Int? {
-        // Check explicit "30 days" / "31 days"
         val explicitDays = Regex("\\b(2[5-9]|3[0-2])\\s*days\\b", RegexOption.IGNORE_CASE).find(rawText)
         if (explicitDays != null) {
             return explicitDays.groupValues[1].toIntOrNull()
         }
 
-        // Try parsing MM/dd/yyyy - MM/dd/yyyy date ranges
         val slashDateRange = Regex("(\\d{1,2}/\\d{1,2}/\\d{2,4})\\s*(?:to|-|–)\\s*(\\d{1,2}/\\d{1,2}/\\d{2,4})", RegexOption.IGNORE_CASE)
             .find(rawText)
         if (slashDateRange != null) {

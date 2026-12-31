@@ -17,6 +17,9 @@ interface RetemDao {
     @Query("SELECT * FROM billing_cycles WHERE isActive = 1 ORDER BY id DESC LIMIT 1")
     suspend fun getActiveCycle(): BillingCycleEntity?
 
+    @Query("SELECT * FROM billing_cycles WHERE id = :id LIMIT 1")
+    suspend fun getCycleById(id: Long): BillingCycleEntity?
+
     @Query("SELECT * FROM billing_cycles ORDER BY startDateMillis DESC")
     fun observeAllCycles(): Flow<List<BillingCycleEntity>>
 
@@ -40,6 +43,9 @@ interface RetemDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertReading(reading: MeterReadingEntity): Long
+
+    @Update
+    suspend fun updateReading(reading: MeterReadingEntity)
 
     @Delete
     suspend fun deleteReading(reading: MeterReadingEntity)

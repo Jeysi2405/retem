@@ -4,21 +4,29 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.util.Log
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +38,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -52,6 +61,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -69,16 +79,22 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Fill
@@ -103,11 +119,14 @@ import com.retem.app.ui.components.RetemIconButton
 import com.retem.app.ui.components.RetemPillChip
 import com.retem.app.ui.components.RetemScreenHeader
 import com.retem.app.ui.components.retemInputColors
+import com.retem.app.ui.formatDecimal
+import com.retem.app.ui.formatReadingInput
 import com.retem.app.ui.theme.RetemBlack
 import com.retem.app.ui.theme.RetemBlue
 import com.retem.app.ui.theme.RetemBlueLight
 import com.retem.app.ui.theme.RetemCard
 import com.retem.app.ui.theme.RetemCardBorder
+import com.retem.app.ui.theme.RetemCardSolid
 import com.retem.app.ui.theme.RetemDanger
 import com.retem.app.ui.theme.RetemFloatingNavClearance
 import com.retem.app.ui.theme.RetemInputRadius
@@ -115,8 +134,12 @@ import com.retem.app.ui.theme.RetemScreenPadding
 import com.retem.app.ui.theme.RetemSuccess
 import com.retem.app.ui.theme.RetemTextSecondary
 import com.retem.app.ui.theme.RetemWhite
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.concurrent.TimeUnit
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -128,7 +151,9 @@ fun ScannerScreen(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     var selectedUtility by remember { mutableStateOf(initialUtility) }
     var hasCameraPermission by remember {
@@ -138,6 +163,9 @@ fun ScannerScreen(
         )
     }
     var torchEnabled by remember { mutableStateOf(false) }
+    var zoomRatio by remember { mutableFloatStateOf(1f) }
+    var maxZoomRatio by remember { mutableFloatStateOf(4f) }
+    var focusTapOffset by remember { mutableStateOf<Offset?>(null) }
     var isProcessingOcr by remember { mutableStateOf(false) }
     var scanResult by remember { mutableStateOf<MeterScanResult?>(null) }
     var readingInput by remember { mutableStateOf("") }
@@ -146,6 +174,7 @@ fun ScannerScreen(
     var manualMode by remember { mutableStateOf(false) }
 
     var cameraRef by remember { mutableStateOf<Camera?>(null) }
+    var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
     val imageCapture = remember {
         ImageCapture.Builder()
             .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
@@ -156,7 +185,26 @@ fun ScannerScreen(
         selectedUtility = initialUtility
     }
 
-    val previousReading = viewModel.getLastReadingFor(selectedUtility)
+    LaunchedEffect(focusTapOffset) {
+        if (focusTapOffset != null) {
+            delay(850L)
+            focusTapOffset = null
+        }
+    }
+
+    val previousReading = viewModel.getLastReadingFor(uiState, selectedUtility)
+
+    val discardAndResetToCamera = {
+        MeterOcrAnalyzer.discardPendingPhoto(scanResult?.savedPhotoPath)
+        scanResult = null
+        manualMode = false
+        errorText = null
+    }
+
+    // Intercept system back gesture while confirming a reading or entering manually
+    BackHandler(enabled = scanResult != null || manualMode) {
+        discardAndResetToCamera()
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -192,17 +240,12 @@ fun ScannerScreen(
     DisposableEffect(Unit) {
         onDispose {
             cameraRef?.cameraControl?.enableTorch(false)
+            MeterOcrAnalyzer.discardPendingPhoto(scanResult?.savedPhotoPath)
         }
     }
 
     // Confirm / Manual Entry View
     if (scanResult != null || manualMode) {
-        val resetToScanner = {
-            scanResult = null
-            manualMode = false
-            errorText = null
-        }
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -214,7 +257,7 @@ fun ScannerScreen(
         ) {
             RetemScreenHeader(
                 title = if (manualMode) "Log Reading" else "Confirm Reading",
-                onBack = resetToScanner
+                onBack = discardAndResetToCamera
             )
 
             UtilityToggleRow(
@@ -265,6 +308,7 @@ fun ScannerScreen(
                 },
                 label = { Text("Reading (${selectedUtility.unit})") },
                 singleLine = true,
+                isError = errorText != null,
                 shape = RoundedCornerShape(RetemInputRadius),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 colors = retemInputColors(),
@@ -296,7 +340,7 @@ fun ScannerScreen(
                         if (delta != null) {
                             Text(
                                 text = if (delta >= 0) {
-                                    "+${"%.2f".format(delta)} ${selectedUtility.unit}"
+                                    "+${formatDecimal(delta, 2)} ${selectedUtility.unit}"
                                 } else {
                                     "Below previous"
                                 },
@@ -306,12 +350,26 @@ fun ScannerScreen(
                         }
                     }
                 }
+            } else {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = RetemCard,
+                    border = BorderStroke(1.dp, RetemCardBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "First reading will be saved as your starting baseline.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = RetemTextSecondary,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    )
+                }
             }
 
             OutlinedTextField(
                 value = noteInput,
                 onValueChange = { noteInput = it },
-                label = { Text("Note") },
+                label = { Text("Note (optional)") },
                 singleLine = true,
                 shape = RoundedCornerShape(RetemInputRadius),
                 colors = retemInputColors(),
@@ -331,7 +389,7 @@ fun ScannerScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 OutlinedButton(
-                    onClick = resetToScanner,
+                    onClick = discardAndResetToCamera,
                     border = BorderStroke(1.dp, RetemCardBorder),
                     shape = CircleShape,
                     modifier = Modifier
@@ -355,17 +413,21 @@ fun ScannerScreen(
                             errorText = "Lower than previous (${formatReadingInput(previousReading)})"
                             return@Button
                         }
-                        viewModel.saveScannedReading(
-                            utilityType = selectedUtility,
-                            readingValue = value,
-                            photoPath = scanResult?.savedPhotoPath,
-                            note = noteInput,
-                            ocrRawText = scanResult?.rawText
-                        )
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        val pendingPath = scanResult?.savedPhotoPath
+                        val rawOcr = scanResult?.rawText
+                        val noteToSave = noteInput
                         scanResult = null
                         manualMode = false
                         readingInput = ""
                         noteInput = ""
+                        viewModel.saveScannedReading(
+                            utilityType = selectedUtility,
+                            readingValue = value,
+                            pendingPhotoPath = pendingPath,
+                            note = noteToSave,
+                            ocrRawText = rawOcr
+                        )
                         onSaved()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = RetemBlue),
@@ -393,7 +455,7 @@ fun ScannerScreen(
         return
     }
 
-    // Clean Permission-Denied State (no overlapping camera controls)
+    // Clean Permission-Denied State
     if (!hasCameraPermission) {
         Column(
             modifier = Modifier
@@ -451,7 +513,8 @@ fun ScannerScreen(
         return
     }
 
-    // Full-Bleed CameraX Scanner
+    // Full-Bleed CameraX Scanner with Tap-to-Focus & Zoom
+    val density = LocalDensity.current
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -462,6 +525,7 @@ fun ScannerScreen(
                 val previewView = PreviewView(ctx).apply {
                     scaleType = PreviewView.ScaleType.FILL_CENTER
                 }
+                previewViewRef = previewView
                 val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
                 cameraProviderFuture.addListener({
                     val cameraProvider = cameraProviderFuture.get()
@@ -470,12 +534,16 @@ fun ScannerScreen(
                     }
                     try {
                         cameraProvider.unbindAll()
-                        cameraRef = cameraProvider.bindToLifecycle(
+                        val boundCamera = cameraProvider.bindToLifecycle(
                             lifecycleOwner,
                             CameraSelector.DEFAULT_BACK_CAMERA,
                             preview,
                             imageCapture
                         )
+                        cameraRef = boundCamera
+                        maxZoomRatio = boundCamera.cameraInfo.zoomState.value?.maxZoomRatio
+                            ?.coerceIn(1f, 6f) ?: 4f
+                        boundCamera.cameraControl.setZoomRatio(zoomRatio.coerceIn(1f, maxZoomRatio))
                     } catch (e: Exception) {
                         Log.e("RetemScanner", "Camera bind failed", e)
                     }
@@ -483,6 +551,32 @@ fun ScannerScreen(
                 previewView
             },
             modifier = Modifier.fillMaxSize()
+        )
+
+        // Touch gesture surface for Tap-to-Focus and Pinch-to-Zoom
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(maxZoomRatio) {
+                    detectTransformGestures { _, _, zoom, _ ->
+                        if (zoom != 1f) {
+                            val updated = (zoomRatio * zoom).coerceIn(1f, maxZoomRatio)
+                            zoomRatio = updated
+                            cameraRef?.cameraControl?.setZoomRatio(updated)
+                        }
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectTapGestures { offset ->
+                        focusTapOffset = offset
+                        val factory = previewViewRef?.meteringPointFactory ?: return@detectTapGestures
+                        val point = factory.createPoint(offset.x, offset.y)
+                        val action = FocusMeteringAction.Builder(point)
+                            .setAutoCancelDuration(3, TimeUnit.SECONDS)
+                            .build()
+                        cameraRef?.cameraControl?.startFocusAndMetering(action)
+                    }
+                }
         )
 
         DisposableEffect(torchEnabled) {
@@ -519,7 +613,29 @@ fun ScannerScreen(
             )
         }
 
-        // Top gradient scrim for clear white text/icon contrast on bright backgrounds
+        // Tap-to-focus reticle ring
+        AnimatedVisibility(
+            visible = focusTapOffset != null,
+            enter = fadeIn(tween(120)),
+            exit = fadeOut(tween(260))
+        ) {
+            focusTapOffset?.let { pos ->
+                val ringPx = with(density) { 56.dp.toPx() }
+                Box(
+                    modifier = Modifier
+                        .offset {
+                            IntOffset(
+                                x = (pos.x - ringPx / 2f).roundToInt(),
+                                y = (pos.y - ringPx / 2f).roundToInt()
+                            )
+                        }
+                        .size(56.dp)
+                        .border(1.5.dp, RetemBlueLight, CircleShape)
+                )
+            }
+        }
+
+        // Top gradient scrim
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -527,20 +643,20 @@ fun ScannerScreen(
                 .height(190.dp)
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(Color(0xCC000000), Color(0x66000000), Color.Transparent)
+                        colors = listOf(Color(0xD9000000), Color(0x66000000), Color.Transparent)
                     )
                 )
         )
 
-        // Bottom gradient scrim for shutter controls + floating nav legibility
+        // Bottom gradient scrim
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(230.dp)
+                .height(250.dp)
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, Color(0xB3000000), Color(0xE6000000))
+                        colors = listOf(Color.Transparent, Color(0xBF000000), Color(0xF0000000))
                     )
                 )
         )
@@ -567,7 +683,10 @@ fun ScannerScreen(
                 RetemIconButton(
                     icon = if (torchEnabled) PhosphorIcons.Fill.FlashlightFill else PhosphorIcons.Regular.Flashlight,
                     contentDescription = "Flashlight",
-                    onClick = { torchEnabled = !torchEnabled },
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        torchEnabled = !torchEnabled
+                    },
                     tint = if (torchEnabled) RetemBlueLight else RetemWhite,
                     iconSize = 23.dp
                 )
@@ -576,6 +695,46 @@ fun ScannerScreen(
                 selected = selectedUtility,
                 onSelect = { selectedUtility = it }
             )
+        }
+
+        // 1x / 2x Zoom Pill Toggle cleanly positioned above camera controls
+        if (maxZoomRatio >= 1.5f) {
+            val target2x = 2f.coerceAtMost(maxZoomRatio)
+            val is2xActive = abs(zoomRatio - target2x) < 0.25f || zoomRatio > 1.5f
+            Surface(
+                shape = CircleShape,
+                color = RetemCardSolid.copy(alpha = 0.88f),
+                border = BorderStroke(1.dp, RetemCardBorder),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 192.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ZoomPresetPill(
+                        label = "1x",
+                        selected = !is2xActive,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            zoomRatio = 1f
+                            cameraRef?.cameraControl?.setZoomRatio(1f)
+                        }
+                    )
+                    ZoomPresetPill(
+                        label = if (zoomRatio > 2.2f) "${formatDecimal(zoomRatio.toDouble(), 1)}x" else "2x",
+                        selected = is2xActive,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            zoomRatio = target2x
+                            cameraRef?.cameraControl?.setZoomRatio(target2x)
+                        }
+                    )
+                }
+            }
         }
 
         // Bottom Camera Controls cleanly above the floating nav bar
@@ -603,6 +762,7 @@ fun ScannerScreen(
                     .clip(CircleShape)
                     .background(RetemBlue)
                     .clickable(enabled = !isProcessingOcr, role = Role.Button) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         isProcessingOcr = true
                         val photoFile = File(
                             context.cacheDir,
@@ -630,6 +790,7 @@ fun ScannerScreen(
 
                                 override fun onError(exception: ImageCaptureException) {
                                     Log.e("RetemScanner", "Capture failed", exception)
+                                    photoFile.delete()
                                     isProcessingOcr = false
                                     manualMode = true
                                 }
@@ -663,6 +824,30 @@ fun ScannerScreen(
                 CircularProgressIndicator(color = RetemBlue)
             }
         }
+    }
+}
+
+@Composable
+private fun ZoomPresetPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = CircleShape,
+        color = if (selected) RetemBlue else Color.Transparent,
+        modifier = Modifier
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+            ),
+            color = if (selected) RetemWhite else RetemTextSecondary,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+        )
     }
 }
 
@@ -707,7 +892,7 @@ fun UtilityToggleRow(
         UtilityType.entries.forEach { type ->
             val isSelected = selected == type
             val bgColor by animateColorAsState(
-                targetValue = if (isSelected) RetemBlue else RetemCard.copy(alpha = 0.92f),
+                targetValue = if (isSelected) RetemBlue else RetemCard.copy(alpha = 0.94f),
                 animationSpec = tween(160),
                 label = "utility_bg"
             )
@@ -751,13 +936,5 @@ fun UtilityToggleRow(
                 }
             }
         }
-    }
-}
-
-fun formatReadingInput(value: Double): String {
-    return if (value % 1.0 == 0.0) {
-        value.toLong().toString()
-    } else {
-        "%.2f".format(value)
     }
 }

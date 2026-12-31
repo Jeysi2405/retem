@@ -1,6 +1,5 @@
 package com.retem.app.ui.theme
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -10,8 +9,6 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -20,21 +17,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.retem.app.R
-import kotlin.math.max
 
 val RetemBlack = Color(0xFF000000)
-val RetemSurface = Color(0xFF0B0E13)
-val RetemCard = Color(0xD910151E)
-val RetemCardSolid = Color(0xFF10151E)
-val RetemCardElevated = Color(0xFF161D29)
-val RetemCardBorder = Color(0xFF1E2634)
-val RetemDivider = Color(0xFF1A2230)
+val RetemSurface = Color(0xFF0A0D12)
+val RetemCard = Color(0xFF10131A)
+val RetemCardSolid = Color(0xFF10131A)
+val RetemCardElevated = Color(0xFF171C26)
+val RetemCardBorder = Color(0xFF232A38)
+val RetemDivider = Color(0xFF1C2230)
 val RetemBlue = Color(0xFF2F80ED)
 val RetemBlueLight = Color(0xFF60A5FA)
-val RetemBlueSubtle = Color(0xFF13233C)
+val RetemBlueSubtle = Color(0xFF12233E)
 val RetemWhite = Color(0xFFFFFFFF)
-val RetemTextSecondary = Color(0xFF8E9BB0)
-val RetemTextMuted = Color(0xFF647187)
+val RetemTextSecondary = Color(0xFF9BA6BA)
+val RetemTextMuted = Color(0xFF68748B)
 val RetemSuccess = Color(0xFF22C55E)
 val RetemDanger = Color(0xFFEF4444)
 
@@ -154,52 +150,16 @@ private val RetemTypography = Typography(
 )
 
 @Composable
-fun RetemDotVignetteBackground(
+fun RetemBackground(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(RetemBlack)
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val spacingPx = 20.dp.toPx()
-            val dotRadius = 1.0.dp.toPx()
-            val dotColor = Color(0xFF242E40)
-
-            var y = spacingPx / 2f
-            while (y < size.height) {
-                var x = spacingPx / 2f
-                while (x < size.width) {
-                    drawCircle(
-                        color = dotColor,
-                        radius = dotRadius,
-                        center = Offset(x, y)
-                    )
-                    x += spacingPx
-                }
-                y += spacingPx
-            }
-
-            // Vignette radial gradient fading dots smoothly into deep black edges
-            val center = Offset(size.width * 0.5f, size.height * 0.36f)
-            val radius = max(size.width, size.height) * 0.76f
-            drawRect(
-                brush = Brush.radialGradient(
-                    colorStops = arrayOf(
-                        0.0f to Color.Transparent,
-                        0.45f to Color(0x30000000),
-                        0.76f to Color(0xC4000000),
-                        1.0f to Color(0xF7000000)
-                    ),
-                    center = center,
-                    radius = radius
-                )
-            )
-        }
-        content()
-    }
+            .background(RetemBlack),
+        content = content
+    )
 }
 
 @Composable

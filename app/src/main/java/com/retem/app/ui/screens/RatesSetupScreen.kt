@@ -56,7 +56,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -90,23 +92,31 @@ import com.retem.app.ui.components.RetemPillChip
 import com.retem.app.ui.components.RetemScreenHeader
 import com.retem.app.ui.components.RetemSectionLabel
 import com.retem.app.ui.components.retemInputColors
+import com.retem.app.ui.formatDecimal
 import com.retem.app.ui.formatMillisDate
 import com.retem.app.ui.formatPeso
+import com.retem.app.ui.formatReadingInput
+import com.retem.app.ui.localDateMillisToUtcPickerMillis
 import com.retem.app.ui.theme.RetemBlue
 import com.retem.app.ui.theme.RetemBlueLight
 import com.retem.app.ui.theme.RetemBlueSubtle
 import com.retem.app.ui.theme.RetemCardBorder
+import com.retem.app.ui.theme.RetemCardElevated
 import com.retem.app.ui.theme.RetemCardSolid
+import com.retem.app.ui.theme.RetemDanger
 import com.retem.app.ui.theme.RetemDivider
 import com.retem.app.ui.theme.RetemFloatingNavClearance
 import com.retem.app.ui.theme.RetemInputRadius
 import com.retem.app.ui.theme.RetemScreenPadding
 import com.retem.app.ui.theme.RetemTextSecondary
 import com.retem.app.ui.theme.RetemWhite
+import com.retem.app.ui.utcPickerMillisToLocalStartOfDayMillis
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -117,6 +127,7 @@ fun RatesSetupScreen(
     onOpenChangelog: () -> Unit
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val cycle = uiState.activeCycle ?: return
 
@@ -128,16 +139,19 @@ fun RatesSetupScreen(
     var elecProvider by remember(cycle.id) {
         mutableStateOf(UtilityProvider.fromName(cycle.electricityProvider, UtilityProvider.MERALCO))
     }
-    var elecRateText by remember(cycle.id) { mutableStateOf(cycle.electricityRatePerKwh.toString()) }
+    var elecRateText by remember(cycle.id) { mutableStateOf(formatDecimal(cycle.electricityRatePerKwh, 4).trimEnd('0').trimEnd('.')) }
     var elecInitialText by remember(cycle.id) { mutableStateOf(formatReadingInput(cycle.electricityInitialReading)) }
+    var elecFixedText by remember(cycle.id) { mutableStateOf(formatReadingInput(cycle.electricityFixedCharge)) }
 
     var waterProvider by remember(cycle.id) {
         mutableStateOf(UtilityProvider.fromName(cycle.waterProvider, UtilityProvider.MAYNILAD))
     }
-    var waterRateText by remember(cycle.id) { mutableStateOf(cycle.waterRatePerCubicMeter.toString()) }
-    var waterFcdaText by remember(cycle.id) { mutableStateOf(cycle.waterFcdaPercent.toString()) }
+    var waterRateText by remember(cycle.id) { mutableStateOf(formatDecimal(cycle.waterRatePerCubicMeter, 2)) }
+    var waterFcdaText by remember(cycle.id) { mutableStateOf(formatReadingInput(cycle.waterFcdaPercent)) }
     var waterInitialText by remember(cycle.id) { mutableStateOf(formatReadingInput(cycle.waterInitialReading)) }
+    var waterFixedText by remember(cycle.id) { mutableStateOf(formatReadingInput(cycle.waterFixedCharge)) }
 
+    var validationError by remember { mutableStateOf<String?>(null) }
     var isScanningReceipt by remember { mutableStateOf(false) }
     var learnedReceipt by remember { mutableStateOf<LearnedReceiptResult?>(null) }
 
@@ -157,23 +171,69 @@ fun RatesSetupScreen(
         startDateMillis = cycle.startDateMillis
         durationDaysText = uiState.totalDays.toString()
         elecProvider = UtilityProvider.fromName(cycle.electricityProvider, UtilityProvider.MERALCO)
-        elecRateText = "%.4f".format(cycle.electricityRatePerKwh).trimEnd('0').trimEnd('.')
+        elecRateText = formatDecimal(cycle.electricityRatePerKwh, 4).trimEnd('0').trimEnd('.')
         elecInitialText = formatReadingInput(cycle.electricityInitialReading)
+        elecFixedText = formatReadingInput(cycle.electricityFixedCharge)
         waterProvider = UtilityProvider.fromName(cycle.waterProvider, UtilityProvider.MAYNILAD)
-        waterRateText = "%.2f".format(cycle.waterRatePerCubicMeter)
-        waterFcdaText = cycle.waterFcdaPercent.toString()
+        waterRateText = formatDecimal(cycle.waterRatePerCubicMeter, 2)
+        waterFcdaText = formatReadingInput(cycle.waterFcdaPercent)
         waterInitialText = formatReadingInput(cycle.waterInitialReading)
+        waterFixedText = formatReadingInput(cycle.waterFixedCharge)
+        validationError = null
     }
 
-    // Start Date Picker Dialog
+    val daysParsed = durationDaysText.toLongOrNull()
+    val elecRateParsed = elecRateText.toDoubleOrNull()
+    val elecInitialParsed = elecInitialText.toDoubleOrNull()
+    val elecFixedParsed = elecFixedText.toDoubleOrNull()
+    val waterRateParsed = waterRateText.toDoubleOrNull()
+    val waterFcdaParsed = waterFcdaText.toDoubleOrNull()
+    val waterInitialParsed = waterInitialText.toDoubleOrNull()
+    val waterFixedParsed = waterFixedText.toDoubleOrNull()
+
+    val hasUnsavedChanges = remember(
+        startDateMillis,
+        durationDaysText,
+        elecProvider,
+        elecRateText,
+        elecInitialText,
+        elecFixedText,
+        waterProvider,
+        waterRateText,
+        waterFcdaText,
+        waterInitialText,
+        waterFixedText,
+        cycle,
+        uiState.totalDays
+    ) {
+        val currentElecProvider = UtilityProvider.fromName(cycle.electricityProvider, UtilityProvider.MERALCO)
+        val currentWaterProvider = UtilityProvider.fromName(cycle.waterProvider, UtilityProvider.MAYNILAD)
+        startDateMillis != cycle.startDateMillis ||
+            durationDaysText != uiState.totalDays.toString() ||
+            elecProvider != currentElecProvider ||
+            (elecRateParsed == null || abs(elecRateParsed - cycle.electricityRatePerKwh) > 0.00005) ||
+            (elecInitialParsed == null || abs(elecInitialParsed - cycle.electricityInitialReading) > 0.005) ||
+            (elecFixedParsed == null || abs(elecFixedParsed - cycle.electricityFixedCharge) > 0.005) ||
+            waterProvider != currentWaterProvider ||
+            (waterRateParsed == null || abs(waterRateParsed - cycle.waterRatePerCubicMeter) > 0.005) ||
+            (waterFcdaParsed == null || abs(waterFcdaParsed - cycle.waterFcdaPercent) > 0.005) ||
+            (waterInitialParsed == null || abs(waterInitialParsed - cycle.waterInitialReading) > 0.005) ||
+            (waterFixedParsed == null || abs(waterFixedParsed - cycle.waterFixedCharge) > 0.005)
+    }
+
+    // Start Date Picker Dialog (timezone-safe UTC midnight conversion)
     if (showDatePicker) {
-        val pickerState = rememberDatePickerState(initialSelectedDateMillis = startDateMillis)
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = localDateMillisToUtcPickerMillis(startDateMillis)
+        )
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        pickerState.selectedDateMillis?.let { startDateMillis = it }
+                        pickerState.selectedDateMillis?.let { utcMillis ->
+                            startDateMillis = utcPickerMillisToLocalStartOfDayMillis(utcMillis)
+                        }
                         showDatePicker = false
                     }
                 ) {
@@ -198,6 +258,7 @@ fun RatesSetupScreen(
             message = "Begin a fresh $days-day billing cycle starting ${formatMillisDate(startDateMillis)}? Past readings remain saved in History.",
             confirmLabel = "Start Cycle",
             onConfirm = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 viewModel.startNewCustomCycle(startDateMillis, days)
                 showNewCycleConfirm = false
             },
@@ -210,6 +271,7 @@ fun RatesSetupScreen(
         ReceiptLearnDialog(
             result = result,
             onApply = { confirmedRate, confirmedDays ->
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 viewModel.applyLearnedReceipt(result, confirmedRate, confirmedDays)
                 if (confirmedDays != null) durationDaysText = confirmedDays.toString()
                 learnedReceipt = null
@@ -219,6 +281,7 @@ fun RatesSetupScreen(
     }
 
     val updaterState by viewModel.updaterState.collectAsStateWithLifecycle()
+    val hasLearnedReceipt = cycle.waterReceiptEffectiveRate != null || cycle.receiptLearnedNote.isNotBlank()
 
     Column(
         modifier = Modifier
@@ -229,7 +292,25 @@ fun RatesSetupScreen(
             .padding(horizontal = RetemScreenPadding, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        RetemScreenHeader(title = "Settings")
+        RetemScreenHeader(
+            title = "Settings",
+            trailing = {
+                if (hasUnsavedChanges) {
+                    Surface(
+                        shape = CircleShape,
+                        color = RetemBlueSubtle,
+                        border = BorderStroke(1.dp, RetemBlue.copy(alpha = 0.45f))
+                    ) {
+                        Text(
+                            text = "Unsaved",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = RetemBlueLight,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+        )
 
         // Section 1: Billing Cycle
         RetemSectionLabel("Billing Cycle")
@@ -283,7 +364,6 @@ fun RatesSetupScreen(
                     }
                 }
 
-                // Pixel-aligned Start Date + Days inputs
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -310,9 +390,13 @@ fun RatesSetupScreen(
 
                     OutlinedTextField(
                         value = durationDaysText,
-                        onValueChange = { durationDaysText = it.filter(Char::isDigit) },
+                        onValueChange = {
+                            durationDaysText = it.filter(Char::isDigit)
+                            validationError = null
+                        },
                         label = { Text("Days") },
                         singleLine = true,
+                        isError = daysParsed == null || daysParsed !in 1L..730L,
                         shape = RoundedCornerShape(RetemInputRadius),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         colors = retemInputColors(),
@@ -328,7 +412,10 @@ fun RatesSetupScreen(
                         RetemPillChip(
                             label = "${preset}d",
                             selected = durationDaysText == preset.toString(),
-                            onClick = { durationDaysText = preset.toString() },
+                            onClick = {
+                                durationDaysText = preset.toString()
+                                validationError = null
+                            },
                             horizontalPadding = 13.dp,
                             verticalPadding = 6.dp
                         )
@@ -343,51 +430,73 @@ fun RatesSetupScreen(
 
         // Learn Rates from Billing Receipt
         RetemCardSurface(borderColor = RetemBlue.copy(alpha = 0.45f)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = PhosphorIcons.Fill.ReceiptFill,
-                        contentDescription = null,
-                        tint = RetemBlue,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Learn from Receipt", style = MaterialTheme.typography.titleMedium)
-                        if (cycle.receiptLearnedNote.isNotBlank()) {
-                            Text(
-                                text = cycle.receiptLearnedNote,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = RetemBlueLight
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = PhosphorIcons.Fill.ReceiptFill,
+                            contentDescription = null,
+                            tint = RetemBlue,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Learn from Receipt", style = MaterialTheme.typography.titleMedium)
+                            if (cycle.receiptLearnedNote.isNotBlank()) {
+                                Text(
+                                    text = cycle.receiptLearnedNote,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = RetemBlueLight
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Button(
+                        onClick = { receiptPicker.launch("image/*") },
+                        enabled = !isScanningReceipt,
+                        colors = ButtonDefaults.buttonColors(containerColor = RetemBlue),
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                    ) {
+                        if (isScanningReceipt) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = RetemWhite
                             )
+                        } else {
+                            Text("Scan Bill", fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
-                Spacer(modifier = Modifier.width(10.dp))
-                Button(
-                    onClick = { receiptPicker.launch("image/*") },
-                    enabled = !isScanningReceipt,
-                    colors = ButtonDefaults.buttonColors(containerColor = RetemBlue),
-                    shape = CircleShape,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
-                ) {
-                    if (isScanningReceipt) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = RetemWhite
+
+                if (hasLearnedReceipt) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        Text(
+                            text = "Clear learned rate",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = RetemTextSecondary,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable(role = Role.Button) {
+                                    viewModel.clearLearnedReceiptRate()
+                                }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
                         )
-                    } else {
-                        Text("Scan Bill", fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -438,6 +547,7 @@ fun RatesSetupScreen(
                             selected = elecProvider == p,
                             onClick = {
                                 elecProvider = p
+                                validationError = null
                                 if (p == UtilityProvider.MERALCO) {
                                     elecRateText = OfficialTariffEngine.DEFAULT_MERALCO_RATE_PER_KWH.toString()
                                 }
@@ -449,9 +559,13 @@ fun RatesSetupScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = elecRateText,
-                        onValueChange = { elecRateText = it },
+                        onValueChange = {
+                            elecRateText = it
+                            validationError = null
+                        },
                         label = { Text("₱/kWh") },
                         singleLine = true,
+                        isError = elecRateParsed == null || elecRateParsed <= 0.0,
                         shape = RoundedCornerShape(RetemInputRadius),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         colors = retemInputColors(),
@@ -459,13 +573,34 @@ fun RatesSetupScreen(
                     )
                     OutlinedTextField(
                         value = elecInitialText,
-                        onValueChange = { elecInitialText = it },
+                        onValueChange = {
+                            elecInitialText = it
+                            validationError = null
+                        },
                         label = { Text("Start kWh") },
                         singleLine = true,
+                        isError = elecInitialParsed == null || elecInitialParsed < 0.0,
                         shape = RoundedCornerShape(RetemInputRadius),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         colors = retemInputColors(),
                         modifier = Modifier.weight(1f)
+                    )
+                }
+
+                if (elecProvider == UtilityProvider.CUSTOM_ELECTRICITY) {
+                    OutlinedTextField(
+                        value = elecFixedText,
+                        onValueChange = {
+                            elecFixedText = it
+                            validationError = null
+                        },
+                        label = { Text("Fixed Monthly Charge (₱)") },
+                        singleLine = true,
+                        isError = elecFixedParsed == null || elecFixedParsed < 0.0,
+                        shape = RoundedCornerShape(RetemInputRadius),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        colors = retemInputColors(),
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
@@ -514,7 +649,10 @@ fun RatesSetupScreen(
                         RetemPillChip(
                             label = p.shortName,
                             selected = waterProvider == p,
-                            onClick = { waterProvider = p }
+                            onClick = {
+                                waterProvider = p
+                                validationError = null
+                            }
                         )
                     }
                 }
@@ -523,9 +661,13 @@ fun RatesSetupScreen(
                     if (waterProvider.isTieredOfficial) {
                         OutlinedTextField(
                             value = waterFcdaText,
-                            onValueChange = { waterFcdaText = it },
+                            onValueChange = {
+                                waterFcdaText = it
+                                validationError = null
+                            },
                             label = { Text("FCDA %") },
                             singleLine = true,
+                            isError = waterFcdaParsed == null,
                             shape = RoundedCornerShape(RetemInputRadius),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             colors = retemInputColors(),
@@ -534,9 +676,13 @@ fun RatesSetupScreen(
                     } else {
                         OutlinedTextField(
                             value = waterRateText,
-                            onValueChange = { waterRateText = it },
+                            onValueChange = {
+                                waterRateText = it
+                                validationError = null
+                            },
                             label = { Text("₱/m³") },
                             singleLine = true,
+                            isError = waterRateParsed == null || waterRateParsed <= 0.0,
                             shape = RoundedCornerShape(RetemInputRadius),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             colors = retemInputColors(),
@@ -545,41 +691,123 @@ fun RatesSetupScreen(
                     }
                     OutlinedTextField(
                         value = waterInitialText,
-                        onValueChange = { waterInitialText = it },
+                        onValueChange = {
+                            waterInitialText = it
+                            validationError = null
+                        },
                         label = { Text("Start m³") },
                         singleLine = true,
+                        isError = waterInitialParsed == null || waterInitialParsed < 0.0,
                         shape = RoundedCornerShape(RetemInputRadius),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         colors = retemInputColors(),
                         modifier = Modifier.weight(1f)
                     )
                 }
+
+                if (waterProvider == UtilityProvider.CUSTOM_WATER) {
+                    OutlinedTextField(
+                        value = waterFixedText,
+                        onValueChange = {
+                            waterFixedText = it
+                            validationError = null
+                        },
+                        label = { Text("Fixed Monthly Charge (₱)") },
+                        singleLine = true,
+                        isError = waterFixedParsed == null || waterFixedParsed < 0.0,
+                        shape = RoundedCornerShape(RetemInputRadius),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        colors = retemInputColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
+        }
+
+        if (validationError != null) {
+            Text(
+                text = validationError!!,
+                style = MaterialTheme.typography.labelMedium,
+                color = RetemDanger,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
         }
 
         // Save Settings Action
         Button(
             onClick = {
-                val days = durationDaysText.toLongOrNull()?.coerceIn(1L, 730L) ?: uiState.totalDays.toLong()
+                val validDays = daysParsed?.takeIf { it in 1L..730L }
+                if (validDays == null) {
+                    validationError = "Billing days must be between 1 and 730"
+                    return@Button
+                }
+                if (elecRateParsed == null || elecRateParsed <= 0.0) {
+                    validationError = "Enter a valid electricity rate above 0"
+                    return@Button
+                }
+                if (elecInitialParsed == null || elecInitialParsed < 0.0) {
+                    validationError = "Starting kWh must be 0 or higher"
+                    return@Button
+                }
+                val safeElecFixed = if (elecProvider == UtilityProvider.CUSTOM_ELECTRICITY) {
+                    if (elecFixedParsed == null || elecFixedParsed < 0.0) {
+                        validationError = "Electricity fixed charge must be 0 or higher"
+                        return@Button
+                    }
+                    elecFixedParsed
+                } else {
+                    0.0
+                }
+                if (!waterProvider.isTieredOfficial && (waterRateParsed == null || waterRateParsed <= 0.0)) {
+                    validationError = "Enter a valid water rate above 0"
+                    return@Button
+                }
+                if (waterProvider.isTieredOfficial && waterFcdaParsed == null) {
+                    validationError = "Enter a valid FCDA percentage"
+                    return@Button
+                }
+                if (waterInitialParsed == null || waterInitialParsed < 0.0) {
+                    validationError = "Starting m³ must be 0 or higher"
+                    return@Button
+                }
+                val safeWaterFixed = if (waterProvider == UtilityProvider.CUSTOM_WATER) {
+                    if (waterFixedParsed == null || waterFixedParsed < 0.0) {
+                        validationError = "Water fixed charge must be 0 or higher"
+                        return@Button
+                    }
+                    waterFixedParsed
+                } else {
+                    0.0
+                }
+
+                validationError = null
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 val zone = ZoneId.systemDefault()
                 val startDate = Instant.ofEpochMilli(startDateMillis).atZone(zone).toLocalDate()
-                val endDate = startDate.plusDays(days)
-                val label = "${startDate.format(DateTimeFormatter.ofPattern("MMM d"))} - ${endDate.format(DateTimeFormatter.ofPattern("MMM d"))}"
+                val endDate = startDate.plusDays(validDays)
+                val label = "${startDate.format(DateTimeFormatter.ofPattern("MMM d", Locale.US))} - ${endDate.format(DateTimeFormatter.ofPattern("MMM d", Locale.US))}"
                 val updated = cycle.copy(
                     label = label,
                     startDateMillis = startDate.atStartOfDay(zone).toInstant().toEpochMilli(),
                     endDateMillis = endDate.atStartOfDay(zone).toInstant().toEpochMilli(),
                     electricityProvider = elecProvider.name,
-                    electricityRatePerKwh = elecRateText.toDoubleOrNull() ?: cycle.electricityRatePerKwh,
-                    electricityInitialReading = elecInitialText.toDoubleOrNull() ?: cycle.electricityInitialReading,
+                    electricityRatePerKwh = elecRateParsed,
+                    electricityFixedCharge = safeElecFixed,
+                    electricityInitialReading = elecInitialParsed,
                     waterProvider = waterProvider.name,
-                    waterRatePerCubicMeter = waterRateText.toDoubleOrNull() ?: cycle.waterRatePerCubicMeter,
-                    waterFcdaPercent = waterFcdaText.toDoubleOrNull() ?: 0.0,
-                    waterInitialReading = waterInitialText.toDoubleOrNull() ?: cycle.waterInitialReading
+                    waterRatePerCubicMeter = waterRateParsed ?: cycle.waterRatePerCubicMeter,
+                    waterFixedCharge = safeWaterFixed,
+                    waterFcdaPercent = waterFcdaParsed ?: 0.0,
+                    waterInitialReading = waterInitialParsed
                 )
                 viewModel.updateCycleSettings(updated)
             },
-            colors = ButtonDefaults.buttonColors(containerColor = RetemBlue),
+            enabled = hasUnsavedChanges,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = RetemBlue,
+                disabledContainerColor = RetemCardElevated,
+                disabledContentColor = RetemTextSecondary
+            ),
             shape = CircleShape,
             modifier = Modifier
                 .fillMaxWidth()
@@ -591,7 +819,10 @@ fun RatesSetupScreen(
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Save Changes", fontWeight = FontWeight.SemiBold)
+            Text(
+                text = if (hasUnsavedChanges) "Save Changes" else "Saved",
+                fontWeight = FontWeight.SemiBold
+            )
         }
 
         // Section 3: App
@@ -682,7 +913,7 @@ private fun ReceiptLearnDialog(
     onDismiss: () -> Unit
 ) {
     var rateText by remember {
-        mutableStateOf(result.learnedRatePerUnit?.let { "%.4f".format(it).trimEnd('0').trimEnd('.') } ?: "")
+        mutableStateOf(result.learnedRatePerUnit?.let { formatDecimal(it, 4).trimEnd('0').trimEnd('.') } ?: "")
     }
     var daysText by remember {
         mutableStateOf(result.billingDays?.toString() ?: "")
@@ -723,7 +954,7 @@ private fun ReceiptLearnDialog(
                             Text("Bill ${formatPeso(it)}", style = MaterialTheme.typography.bodyMedium, color = RetemWhite)
                         }
                         result.consumption?.let {
-                            Text("${"%.1f".format(it)} $unit", style = MaterialTheme.typography.bodyMedium, color = RetemBlueLight)
+                            Text("${formatDecimal(it, 1)} $unit", style = MaterialTheme.typography.bodyMedium, color = RetemBlueLight)
                         }
                     }
                 }

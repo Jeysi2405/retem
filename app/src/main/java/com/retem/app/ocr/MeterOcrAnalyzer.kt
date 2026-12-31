@@ -16,6 +16,7 @@ import java.io.File
 import java.io.FileOutputStream
 import kotlin.coroutines.resume
 import kotlin.math.abs
+import kotlin.math.max
 
 data class MeterScanResult(
     val detectedReading: Double?,
@@ -25,6 +26,10 @@ data class MeterScanResult(
 )
 
 object MeterOcrAnalyzer {
+
+    private const val PENDING_DIR_NAME = "pending_scans"
+    private const val PERMANENT_DIR_NAME = "meter_photos"
+    private const val MAX_METER_IMAGE_DIMENSION = 1600
 
     private val recognizer by lazy {
         TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
@@ -36,14 +41,15 @@ object MeterOcrAnalyzer {
         previousReading: Double?,
         cropToCenterGuide: Boolean
     ): MeterScanResult = withContext(Dispatchers.IO) {
-        val uprightBitmap = decodeUprightBitmap(sourceFile.absolutePath)
-            ?: return@withContext MeterScanResult(null, emptyList(), "", sourceFile.absolutePath)
+        val uprightBitmap = decodeUprightBitmap(sourceFile.absolutePath, MAX_METER_IMAGE_DIMENSION)
+            ?: return@withContext MeterScanResult(null, emptyList(), "", "")
 
-        val savedPath = persistMeterPhoto(context, uprightBitmap)
+        // Save to temporary pending cache; only committed to filesDir when user taps Save
+        val pendingPath = savePendingPhoto(context, uprightBitmap)
         val result = runOcrOnBitmap(uprightBitmap, previousReading, cropToCenterGuide)
         uprightBitmap.recycle()
 
-        result.copy(savedPhotoPath = savedPath)
+        result.copy(savedPhotoPath = pendingPath)
     }
 
     suspend fun analyzeGalleryUri(
@@ -52,19 +58,61 @@ object MeterOcrAnalyzer {
         previousReading: Double?
     ): MeterScanResult = withContext(Dispatchers.IO) {
         val tempFile = File(context.cacheDir, "gallery_import_${System.currentTimeMillis()}.jpg")
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            FileOutputStream(tempFile).use { output ->
-                input.copyTo(output)
+        try {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(tempFile).use { output ->
+                    input.copyTo(output)
+                }
+            }
+            analyzePhotoFile(
+                context = context,
+                sourceFile = tempFile,
+                previousReading = previousReading,
+                cropToCenterGuide = false
+            )
+        } finally {
+            tempFile.delete()
+        }
+    }
+
+    suspend fun commitPendingPhoto(context: Context, pendingPath: String?): String? =
+        withContext(Dispatchers.IO) {
+            if (pendingPath.isNullOrBlank()) return@withContext null
+            val src = File(pendingPath)
+            if (!src.exists()) return@withContext null
+
+            val permanentDir = File(context.filesDir, PERMANENT_DIR_NAME).apply { mkdirs() }
+            if (src.parentFile?.absolutePath == permanentDir.absolutePath) {
+                return@withContext src.absolutePath
+            }
+
+            val dest = File(permanentDir, "meter_${System.currentTimeMillis()}.jpg")
+            runCatching {
+                src.copyTo(dest, overwrite = true)
+                src.delete()
+                dest.absolutePath
+            }.getOrNull()
+        }
+
+    fun discardPendingPhoto(pendingPath: String?) {
+        if (pendingPath.isNullOrBlank()) return
+        runCatching {
+            val file = File(pendingPath)
+            if (file.exists() && file.parentFile?.name == PENDING_DIR_NAME) {
+                file.delete()
             }
         }
-        val result = analyzePhotoFile(
-            context = context,
-            sourceFile = tempFile,
-            previousReading = previousReading,
-            cropToCenterGuide = false
-        )
-        tempFile.delete()
-        result
+    }
+
+    suspend fun cleanupStalePendingPhotos(context: Context) = withContext(Dispatchers.IO) {
+        val dir = File(context.cacheDir, PENDING_DIR_NAME)
+        if (!dir.exists()) return@withContext
+        val cutoff = System.currentTimeMillis() - 12L * 60L * 60L * 1000L
+        dir.listFiles()?.forEach { file ->
+            if (file.lastModified() < cutoff) {
+                runCatching { file.delete() }
+            }
+        }
     }
 
     private suspend fun runOcrOnBitmap(
@@ -153,16 +201,15 @@ object MeterOcrAnalyzer {
             // Normalize common OCR digit confusions inside numeric-looking tokens
             val normalizedLine = line
                 .replace(',', '.')
-                .replace(Regex("(?<=\\d)[OoQq](?=\\d)|(?<=\\d)[OoQq]$|^[OoQq](?=\\d)"), "0")
-                .replace(Regex("(?<=\\d)[Il|](?=\\d)|(?<=\\d)[Il|]$|^[Il|](?=\\d)"), "1")
-                .replace(Regex("(?<=\\d)[Ss](?=\\d)"), "5")
+                .replace(Regex("(?<=\\d)[OoQq](?=[\\d.\\s]|$)|(?<=^|\\s)[OoQq](?=\\d)"), "0")
+                .replace(Regex("(?<=\\d)[Il|](?=[\\d.\\s]|$)|(?<=^|\\s)[Il|](?=\\d)"), "1")
+                .replace(Regex("(?<=\\d)[Ss](?=[\\d.])"), "5")
 
-            // Match meter numbers (e.g. 04512, 4512.3, 12345.67, or spaced drum digits like "0 4 5 1 2")
-            val directMatches = Regex("\\d{1,7}(?:\\.\\d{1,3})?").findAll(normalizedLine)
+            // Match meter numbers (e.g. 04512, 4512.3, 12345.67) while rejecting 8+ digit serials
+            val directMatches = Regex("(?<!\\d)\\d{1,7}(?:\\.\\d{1,3})?(?!\\d)").findAll(normalizedLine)
             for (m in directMatches) {
                 val token = m.value
                 val intPart = token.substringBefore('.')
-                // Ignore very long serial numbers (8+ digits)
                 if (intPart.length in 1..7) {
                     token.toDoubleOrNull()?.let { value ->
                         if (value >= 0.0 && value < 10_000_000.0) {
@@ -190,26 +237,33 @@ object MeterOcrAnalyzer {
         if (candidates.isEmpty()) return null
 
         if (previousReading != null && previousReading > 0.0) {
-            // Prefer readings >= previousReading and closest above it
             val plausibleHigher = candidates
                 .filter { it >= previousReading && it <= previousReading + 5000.0 }
                 .minByOrNull { it - previousReading }
             if (plausibleHigher != null) return plausibleHigher
 
-            // Otherwise closest overall to previous reading
             return candidates.minByOrNull { abs(it - previousReading) }
         }
 
-        // Without a previous reading, prefer 3-to-6 digit meter-like values over tiny numbers
         val meterSized = candidates.filter { it >= 10.0 && it <= 999_999.0 }
         return meterSized.maxOrNull() ?: candidates.maxOrNull()
     }
 
-    private fun decodeUprightBitmap(path: String): Bitmap? {
-        val options = BitmapFactory.Options().apply {
-            inSampleSize = 1
+    internal fun decodeUprightBitmap(path: String, maxDimension: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        val rawW = bounds.outWidth
+        val rawH = bounds.outHeight
+        if (rawW <= 0 || rawH <= 0) return null
+
+        var sampleSize = 1
+        while (max(rawW / sampleSize, rawH / sampleSize) > maxDimension * 2) {
+            sampleSize *= 2
         }
-        val bitmap = BitmapFactory.decodeFile(path, options) ?: return null
+
+        val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val decoded = BitmapFactory.decodeFile(path, decodeOptions) ?: return null
+
         val exif = runCatching { ExifInterface(path) }.getOrNull()
         val orientation = exif?.getAttributeInt(
             ExifInterface.TAG_ORIENTATION,
@@ -222,17 +276,30 @@ object MeterOcrAnalyzer {
             ExifInterface.ORIENTATION_ROTATE_270 -> 270f
             else -> 0f
         }
-        if (rotation == 0f) return bitmap
 
-        val matrix = Matrix().apply { postRotate(rotation) }
-        val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-        bitmap.recycle()
-        return rotated
+        val upright = if (rotation != 0f) {
+            val matrix = Matrix().apply { postRotate(rotation) }
+            val rotated = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+            decoded.recycle()
+            rotated
+        } else {
+            decoded
+        }
+
+        val longest = max(upright.width, upright.height)
+        if (longest <= maxDimension) return upright
+
+        val scale = maxDimension.toFloat() / longest.toFloat()
+        val targetW = (upright.width * scale).toInt().coerceAtLeast(1)
+        val targetH = (upright.height * scale).toInt().coerceAtLeast(1)
+        val scaled = Bitmap.createScaledBitmap(upright, targetW, targetH, true)
+        if (scaled !== upright) upright.recycle()
+        return scaled
     }
 
-    private fun persistMeterPhoto(context: Context, bitmap: Bitmap): String {
-        val dir = File(context.filesDir, "meter_photos").apply { mkdirs() }
-        val outFile = File(dir, "meter_${System.currentTimeMillis()}.jpg")
+    private fun savePendingPhoto(context: Context, bitmap: Bitmap): String {
+        val dir = File(context.cacheDir, PENDING_DIR_NAME).apply { mkdirs() }
+        val outFile = File(dir, "pending_${System.currentTimeMillis()}.jpg")
         FileOutputStream(outFile).use { stream ->
             bitmap.compress(Bitmap.CompressFormat.JPEG, 82, stream)
         }
