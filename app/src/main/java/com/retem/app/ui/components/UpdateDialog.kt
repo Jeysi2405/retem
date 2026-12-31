@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -58,11 +60,11 @@ fun UpdateDialog(
         Card(
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = RetemCardSolid),
-            border = BorderStroke(1.dp, RetemBlue),
+            border = BorderStroke(1.dp, RetemBlue.copy(alpha = 0.7f)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(20.dp),
+                modifier = Modifier.padding(22.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -80,7 +82,7 @@ fun UpdateDialog(
                             color = RetemWhite
                         )
                         Text(
-                            text = "v${BuildConfig.VERSION_NAME} → v${updateInfo.latestVersion}",
+                            text = "v${BuildConfig.VERSION_NAME} to v${updateInfo.latestVersion}",
                             style = MaterialTheme.typography.labelMedium,
                             color = RetemBlueLight
                         )
@@ -88,17 +90,19 @@ fun UpdateDialog(
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = RetemBlack,
                     border = BorderStroke(1.dp, RetemCardBorder),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 220.dp)
                 ) {
                     Text(
                         text = updateInfo.releaseNotes,
                         style = MaterialTheme.typography.bodyMedium,
                         color = RetemWhite,
                         modifier = Modifier
-                            .padding(12.dp)
+                            .padding(14.dp)
                             .verticalScroll(rememberScrollState())
                     )
                 }
@@ -112,10 +116,13 @@ fun UpdateDialog(
                                 .height(6.dp)
                                 .clip(CircleShape),
                             color = RetemBlue,
-                            trackColor = RetemCardBorder
+                            trackColor = RetemCardBorder,
+                            strokeCap = StrokeCap.Round,
+                            gapSize = 0.dp,
+                            drawStopIndicator = {}
                         )
                         Text(
-                            text = "${(downloadProgress * 100).toInt()}%",
+                            text = "Downloading ${(downloadProgress * 100).toInt()}%",
                             style = MaterialTheme.typography.labelMedium,
                             color = RetemTextSecondary
                         )
@@ -137,7 +144,9 @@ fun UpdateDialog(
                         enabled = !isDownloading,
                         border = BorderStroke(1.dp, RetemCardBorder),
                         shape = CircleShape,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp)
                     ) {
                         Text("Later", color = RetemWhite)
                     }
@@ -150,7 +159,9 @@ fun UpdateDialog(
                         enabled = !isDownloading,
                         colors = ButtonDefaults.buttonColors(containerColor = RetemBlue),
                         shape = CircleShape,
-                        modifier = Modifier.weight(1.2f)
+                        modifier = Modifier
+                            .weight(1.2f)
+                            .height(46.dp)
                     ) {
                         Text(
                             text = if (needsInstallPermission) "Allow" else "Update",

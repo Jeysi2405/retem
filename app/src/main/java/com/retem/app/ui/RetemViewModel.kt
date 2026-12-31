@@ -292,14 +292,14 @@ class RetemViewModel(application: Application) : AndroidViewModel(application) {
                 note = note.trim(),
                 ocrRawText = ocrRawText
             )
-            _statusMessage.value = "Na-save ang ${utilityType.displayName} reading: ${"%.2f".format(readingValue)} ${utilityType.unit}"
+            _statusMessage.value = "Saved ${utilityType.displayName} reading: ${"%.2f".format(readingValue)} ${utilityType.unit}"
         }
     }
 
     fun updateCycleSettings(updated: BillingCycleEntity) {
         viewModelScope.launch {
             repository.updateCycle(updated)
-            _statusMessage.value = "Saved"
+            _statusMessage.value = "Settings saved"
         }
     }
 
@@ -310,7 +310,7 @@ class RetemViewModel(application: Application) : AndroidViewModel(application) {
             val zone = ZoneId.systemDefault()
             val startDate = Instant.ofEpochMilli(startDateMillis).atZone(zone).toLocalDate()
             val endDate = startDate.plusDays(safeDays)
-            val label = "${startDate.format(DateTimeFormatter.ofPattern("MMM d"))} – ${endDate.format(DateTimeFormatter.ofPattern("MMM d"))}"
+            val label = "${startDate.format(DateTimeFormatter.ofPattern("MMM d"))} - ${endDate.format(DateTimeFormatter.ofPattern("MMM d"))}"
             repository.startNewCycle(
                 label = label,
                 startDateMillis = startDate.atStartOfDay(zone).toInstant().toEpochMilli(),
@@ -337,7 +337,7 @@ class RetemViewModel(application: Application) : AndroidViewModel(application) {
             }
             val newLabel = if (confirmedDays != null && confirmedDays in 7..366) {
                 val endDate = startDate.plusDays(confirmedDays.toLong())
-                "${startDate.format(DateTimeFormatter.ofPattern("MMM d"))} – ${endDate.format(DateTimeFormatter.ofPattern("MMM d"))}"
+                "${startDate.format(DateTimeFormatter.ofPattern("MMM d"))} - ${endDate.format(DateTimeFormatter.ofPattern("MMM d"))}"
             } else {
                 cycle.label
             }
@@ -368,7 +368,7 @@ class RetemViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteReading(reading: MeterReadingEntity) {
         viewModelScope.launch {
             repository.deleteReading(reading)
-            _statusMessage.value = "Tinanggal ang reading entry."
+            _statusMessage.value = "Reading deleted"
         }
     }
 
@@ -400,7 +400,7 @@ class RetemViewModel(application: Application) : AndroidViewModel(application) {
                         lastStatusText = "Up to date"
                     )
                     if (!silent) {
-                        _statusMessage.value = "Updated na ang Retem (v${result.currentVersion})."
+                        _statusMessage.value = "Retem is up to date (v${result.currentVersion})"
                     }
                 }
                 is UpdateCheckResult.Error -> {
@@ -458,7 +458,7 @@ class RetemViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }.onFailure { err ->
                 _updaterState.value = _updaterState.value.copy(isDownloading = false)
-                _statusMessage.value = "Hindi ma-download ang update: ${err.message ?: "Error"}"
+                _statusMessage.value = "Update download failed: ${err.message ?: "Error"}"
             }
         }
     }

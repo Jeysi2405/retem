@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -22,9 +23,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -39,7 +39,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -48,17 +50,20 @@ import com.adamglin.phosphoricons.Fill
 import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.fill.ArrowCircleDown as UpdateFill
 import com.adamglin.phosphoricons.fill.CheckCircle as CheckFill
-import com.adamglin.phosphoricons.regular.ArrowLeft
 import com.adamglin.phosphoricons.regular.ArrowSquareOut
 import com.adamglin.phosphoricons.regular.DownloadSimple
 import com.retem.app.BuildConfig
 import com.retem.app.ui.RetemViewModel
+import com.retem.app.ui.components.RetemCardSurface
+import com.retem.app.ui.components.RetemScreenHeader
 import com.retem.app.ui.theme.RetemBlack
 import com.retem.app.ui.theme.RetemBlue
 import com.retem.app.ui.theme.RetemBlueLight
 import com.retem.app.ui.theme.RetemBlueSubtle
-import com.retem.app.ui.theme.RetemCard
 import com.retem.app.ui.theme.RetemCardBorder
+import com.retem.app.ui.theme.RetemCardElevated
+import com.retem.app.ui.theme.RetemDivider
+import com.retem.app.ui.theme.RetemScreenPadding
 import com.retem.app.ui.theme.RetemSuccess
 import com.retem.app.ui.theme.RetemTextSecondary
 import com.retem.app.ui.theme.RetemWhite
@@ -76,40 +81,20 @@ fun AppUpdaterScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Transparent)
-            .navigationBarsPadding()
+            .statusBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = RetemScreenPadding, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Header with Back Arrow
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Icon(
-                imageVector = PhosphorIcons.Regular.ArrowLeft,
-                contentDescription = "Back",
-                tint = RetemWhite,
-                modifier = Modifier
-                    .size(22.dp)
-                    .clickable { onBack() }
-            )
-            Text(
-                text = "App Updates",
-                style = MaterialTheme.typography.headlineMedium
-            )
-        }
+        RetemScreenHeader(title = "App Updates", onBack = onBack)
 
         // Current Version & Status Card
-        Card(
-            shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = RetemCard),
-            border = BorderStroke(1.dp, if (updaterState.availableUpdate != null) RetemBlue else RetemCardBorder),
-            modifier = Modifier.fillMaxWidth()
+        RetemCardSurface(
+            borderColor = if (updaterState.availableUpdate != null) RetemBlue.copy(alpha = 0.6f) else RetemCardBorder
         ) {
             Column(
                 modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -123,8 +108,8 @@ fun AppUpdaterScreen(
                             tint = if (updaterState.availableUpdate != null) RetemBlue else RetemSuccess,
                             modifier = Modifier.size(24.dp)
                         )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 text = "Retem v${BuildConfig.VERSION_NAME}",
                                 style = MaterialTheme.typography.titleLarge
@@ -142,7 +127,7 @@ fun AppUpdaterScreen(
                         color = RetemBlueSubtle
                     ) {
                         Text(
-                            text = "#${BuildConfig.VERSION_CODE}",
+                            text = "Build ${BuildConfig.VERSION_CODE}",
                             style = MaterialTheme.typography.labelSmall,
                             color = RetemBlueLight,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -150,10 +135,10 @@ fun AppUpdaterScreen(
                     }
                 }
 
-                // Available update details & progress right on screen
+                // Available update details & download progress
                 updaterState.availableUpdate?.let { info ->
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = RetemBlack,
                         border = BorderStroke(1.dp, RetemCardBorder),
                         modifier = Modifier.fillMaxWidth()
@@ -184,11 +169,15 @@ fun AppUpdaterScreen(
                                     .height(6.dp)
                                     .clip(CircleShape),
                                 color = RetemBlue,
-                                trackColor = RetemCardBorder
+                                trackColor = RetemCardElevated,
+                                strokeCap = StrokeCap.Round,
+                                gapSize = 0.dp,
+                                drawStopIndicator = {}
                             )
                             Text(
-                                text = "${(updaterState.downloadProgress * 100).toInt()}%",
-                                style = MaterialTheme.typography.labelMedium
+                                text = "Downloading ${(updaterState.downloadProgress * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = RetemTextSecondary
                             )
                         }
                     }
@@ -245,24 +234,25 @@ fun AppUpdaterScreen(
         }
 
         // Updater Preferences Card
-        Card(
-            shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = RetemCard),
-            border = BorderStroke(1.dp, RetemCardBorder),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+        RetemCardSurface {
+            Column {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
                         Text("Auto-Check", style = MaterialTheme.typography.titleMedium)
-                        Text("Check on launch", style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            text = "Check on launch",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = RetemTextSecondary
+                        )
                     }
                     Switch(
                         checked = updaterState.autoCheckEnabled,
@@ -271,23 +261,29 @@ fun AppUpdaterScreen(
                             checkedThumbColor = RetemWhite,
                             checkedTrackColor = RetemBlue,
                             uncheckedThumbColor = RetemTextSecondary,
-                            uncheckedTrackColor = RetemBlack
+                            uncheckedTrackColor = RetemBlack,
+                            uncheckedBorderColor = RetemCardBorder
                         )
                     )
                 }
 
+                HorizontalDivider(
+                    color = RetemDivider,
+                    modifier = Modifier.padding(horizontal = 18.dp)
+                )
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable {
+                        .clickable(role = Role.Button) {
                             val url = "https://github.com/${AppUpdater.GITHUB_OWNER}/${AppUpdater.GITHUB_REPO}/releases"
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                         }
-                        .padding(vertical = 4.dp),
+                        .padding(horizontal = 18.dp, vertical = 15.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("Release Channel", style = MaterialTheme.typography.titleMedium)
                         Text(
                             text = "${AppUpdater.GITHUB_OWNER}/${AppUpdater.GITHUB_REPO}",
@@ -298,11 +294,17 @@ fun AppUpdaterScreen(
                     Icon(
                         imageVector = PhosphorIcons.Regular.ArrowSquareOut,
                         contentDescription = "Open GitHub Releases",
-                        tint = RetemWhite,
-                        modifier = Modifier.size(20.dp)
+                        tint = RetemTextSecondary,
+                        modifier = Modifier.size(19.dp)
                     )
                 }
             }
         }
+
+        Spacer(
+            modifier = Modifier
+                .navigationBarsPadding()
+                .height(24.dp)
+        )
     }
 }

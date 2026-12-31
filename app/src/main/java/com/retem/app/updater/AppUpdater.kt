@@ -53,7 +53,7 @@ object AppUpdater {
                 return@withContext UpdateCheckResult.UpToDate(BuildConfig.VERSION_NAME)
             }
             if (code !in 200..299) {
-                return@withContext UpdateCheckResult.Error("Hindi ma-check ang update (HTTP $code).")
+                return@withContext UpdateCheckResult.Error("Could not check for updates (HTTP $code)")
             }
 
             val body = connection.inputStream.bufferedReader().use { it.readText() }
@@ -62,7 +62,7 @@ object AppUpdater {
             val json = JSONObject(body)
             val tagName = json.optString("tag_name", "").trim()
             val latestVersion = tagName.removePrefix("v").removePrefix("V")
-            val releaseNotes = json.optString("body", "May bagong update para sa Retem.").trim()
+            val releaseNotes = json.optString("body", "A new Retem update is available.").trim()
             val htmlUrl = json.optString("html_url", "https://github.com/$GITHUB_OWNER/$GITHUB_REPO/releases")
 
             val assets = json.optJSONArray("assets")
@@ -92,7 +92,7 @@ object AppUpdater {
                     AppUpdateInfo(
                         latestVersion = latestVersion,
                         tagName = tagName,
-                        releaseNotes = releaseNotes.ifBlank { "May bagong update at improvements para sa Retem." },
+                        releaseNotes = releaseNotes.ifBlank { "New update and improvements for Retem." },
                         apkDownloadUrl = apkUrl,
                         apkFileName = apkName,
                         apkSizeBytes = apkSize,
@@ -103,7 +103,7 @@ object AppUpdater {
                 UpdateCheckResult.UpToDate(BuildConfig.VERSION_NAME)
             }
         } catch (e: Exception) {
-            UpdateCheckResult.Error("Walang internet o hindi ma-reach ang GitHub Releases.")
+            UpdateCheckResult.Error("No internet or GitHub is unreachable")
         }
     }
 

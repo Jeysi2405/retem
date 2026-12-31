@@ -8,7 +8,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -31,6 +36,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -48,8 +54,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -71,20 +79,28 @@ import com.adamglin.phosphoricons.regular.ListBullets
 import com.retem.app.BuildConfig
 import com.retem.app.data.OfficialTariffEngine
 import com.retem.app.data.UtilityProvider
-import com.retem.app.data.UtilityType
 import com.retem.app.ocr.LearnedReceiptResult
 import com.retem.app.ocr.ReceiptOcrLearner
 import com.retem.app.ui.RetemUiState
 import com.retem.app.ui.RetemViewModel
+import com.retem.app.ui.components.RetemCardSurface
+import com.retem.app.ui.components.RetemConfirmDialog
+import com.retem.app.ui.components.RetemIconButton
+import com.retem.app.ui.components.RetemPillChip
+import com.retem.app.ui.components.RetemScreenHeader
+import com.retem.app.ui.components.RetemSectionLabel
+import com.retem.app.ui.components.retemInputColors
 import com.retem.app.ui.formatMillisDate
 import com.retem.app.ui.formatPeso
-import com.retem.app.ui.theme.RetemBlack
 import com.retem.app.ui.theme.RetemBlue
 import com.retem.app.ui.theme.RetemBlueLight
 import com.retem.app.ui.theme.RetemBlueSubtle
-import com.retem.app.ui.theme.RetemCard
 import com.retem.app.ui.theme.RetemCardBorder
 import com.retem.app.ui.theme.RetemCardSolid
+import com.retem.app.ui.theme.RetemDivider
+import com.retem.app.ui.theme.RetemFloatingNavClearance
+import com.retem.app.ui.theme.RetemInputRadius
+import com.retem.app.ui.theme.RetemScreenPadding
 import com.retem.app.ui.theme.RetemTextSecondary
 import com.retem.app.ui.theme.RetemWhite
 import kotlinx.coroutines.launch
@@ -92,7 +108,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun RatesSetupScreen(
     uiState: RetemUiState,
@@ -107,6 +123,7 @@ fun RatesSetupScreen(
     var startDateMillis by remember(cycle.id) { mutableStateOf(cycle.startDateMillis) }
     var durationDaysText by remember(cycle.id) { mutableStateOf(uiState.totalDays.toString()) }
     var showDatePicker by remember { mutableStateOf(false) }
+    var showNewCycleConfirm by remember { mutableStateOf(false) }
 
     var elecProvider by remember(cycle.id) {
         mutableStateOf(UtilityProvider.fromName(cycle.electricityProvider, UtilityProvider.MERALCO))
@@ -136,8 +153,9 @@ fun RatesSetupScreen(
         }
     }
 
-    LaunchedEffect(cycle) {
+    LaunchedEffect(cycle, uiState.totalDays) {
         startDateMillis = cycle.startDateMillis
+        durationDaysText = uiState.totalDays.toString()
         elecProvider = UtilityProvider.fromName(cycle.electricityProvider, UtilityProvider.MERALCO)
         elecRateText = "%.4f".format(cycle.electricityRatePerKwh).trimEnd('0').trimEnd('.')
         elecInitialText = formatReadingInput(cycle.electricityInitialReading)
@@ -172,6 +190,21 @@ fun RatesSetupScreen(
         }
     }
 
+    // Confirm New Billing Cycle Dialog
+    if (showNewCycleConfirm) {
+        val days = durationDaysText.toLongOrNull()?.coerceIn(1L, 730L) ?: 30L
+        RetemConfirmDialog(
+            title = "Start New Cycle?",
+            message = "Begin a fresh $days-day billing cycle starting ${formatMillisDate(startDateMillis)}? Past readings remain saved in History.",
+            confirmLabel = "Start Cycle",
+            onConfirm = {
+                viewModel.startNewCustomCycle(startDateMillis, days)
+                showNewCycleConfirm = false
+            },
+            onDismiss = { showNewCycleConfirm = false }
+        )
+    }
+
     // Learned Receipt Confirmation Dialog
     learnedReceipt?.let { result ->
         ReceiptLearnDialog(
@@ -185,30 +218,26 @@ fun RatesSetupScreen(
         )
     }
 
+    val updaterState by viewModel.updaterState.collectAsStateWithLifecycle()
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Transparent)
+            .statusBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 14.dp)
-            .navigationBarsPadding(),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(horizontal = RetemScreenPadding, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text(
-            text = "Settings",
-            style = MaterialTheme.typography.headlineMedium
-        )
+        RetemScreenHeader(title = "Settings")
 
-        // 1. Owner-Defined Billing Period (Start Date + Duration)
-        Card(
-            shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = RetemCard),
-            border = BorderStroke(1.dp, RetemCardBorder),
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        // Section 1: Billing Cycle
+        RetemSectionLabel("Billing Cycle")
+
+        RetemCardSurface {
             Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -225,46 +254,58 @@ fun RatesSetupScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Billing Period", style = MaterialTheme.typography.titleMedium)
                     }
-                    OutlinedButton(
-                        onClick = {
-                            val days = durationDaysText.toLongOrNull()?.coerceIn(1L, 730L) ?: 30L
-                            viewModel.startNewCustomCycle(startDateMillis, days)
-                        },
-                        border = BorderStroke(1.dp, RetemBlue),
-                        shape = CircleShape
+
+                    Surface(
+                        shape = CircleShape,
+                        color = RetemBlueSubtle,
+                        border = BorderStroke(1.dp, RetemBlue.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable(role = Role.Button) { showNewCycleConfirm = true }
                     ) {
-                        Icon(
-                            imageVector = PhosphorIcons.Regular.ArrowsClockwise,
-                            contentDescription = null,
-                            tint = RetemWhite,
-                            modifier = Modifier.size(17.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("New Cycle", color = RetemWhite)
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = PhosphorIcons.Regular.ArrowsClockwise,
+                                contentDescription = null,
+                                tint = RetemBlueLight,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "New Cycle",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = RetemWhite
+                            )
+                        }
                     }
                 }
 
+                // Pixel-aligned Start Date + Days inputs
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = RetemBlack,
-                        border = BorderStroke(1.dp, RetemCardBorder),
+                    Box(
                         modifier = Modifier
-                            .weight(1.2f)
-                            .clickable { showDatePicker = true }
+                            .weight(1.25f)
+                            .clip(RoundedCornerShape(RetemInputRadius))
+                            .clickable(role = Role.Button) { showDatePicker = true }
                     ) {
-                        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                            Text("Start Date", style = MaterialTheme.typography.labelSmall)
-                            Text(
-                                text = formatMillisDate(startDateMillis),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = RetemWhite
-                            )
-                        }
+                        OutlinedTextField(
+                            value = formatMillisDate(startDateMillis),
+                            onValueChange = {},
+                            label = { Text("Start Date") },
+                            readOnly = true,
+                            enabled = false,
+                            singleLine = true,
+                            shape = RoundedCornerShape(RetemInputRadius),
+                            colors = retemInputColors(),
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
 
                     OutlinedTextField(
@@ -272,41 +313,36 @@ fun RatesSetupScreen(
                         onValueChange = { durationDaysText = it.filter(Char::isDigit) },
                         label = { Text("Days") },
                         singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(RetemInputRadius),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        colors = retemTextFieldColors(),
-                        modifier = Modifier.weight(0.8f)
+                        colors = retemInputColors(),
+                        modifier = Modifier.weight(0.75f)
                     )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     listOf(30, 60, 90, 180, 365).forEach { preset ->
-                        val active = durationDaysText == preset.toString()
-                        Surface(
-                            shape = CircleShape,
-                            color = if (active) RetemBlue else RetemBlack,
-                            border = BorderStroke(1.dp, if (active) RetemBlue else RetemCardBorder),
-                            modifier = Modifier.clickable { durationDaysText = preset.toString() }
-                        ) {
-                            Text(
-                                text = "${preset}d",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = RetemWhite,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
-                        }
+                        RetemPillChip(
+                            label = "${preset}d",
+                            selected = durationDaysText == preset.toString(),
+                            onClick = { durationDaysText = preset.toString() },
+                            horizontalPadding = 13.dp,
+                            verticalPadding = 6.dp
+                        )
                     }
                 }
             }
         }
 
-        // 2. Learn Rates from Official Company Billing Receipt
-        Card(
-            shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = RetemCard),
-            border = BorderStroke(1.dp, RetemBlue.copy(alpha = 0.45f)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        // Section 2: Utility Rates
+        Spacer(modifier = Modifier.height(2.dp))
+        RetemSectionLabel("Utility Rates")
+
+        // Learn Rates from Billing Receipt
+        RetemCardSurface(borderColor = RetemBlue.copy(alpha = 0.45f)) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -324,8 +360,8 @@ fun RatesSetupScreen(
                         tint = RetemBlue,
                         modifier = Modifier.size(22.dp)
                     )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("Learn from Receipt", style = MaterialTheme.typography.titleMedium)
                         if (cycle.receiptLearnedNote.isNotBlank()) {
                             Text(
@@ -336,11 +372,13 @@ fun RatesSetupScreen(
                         }
                     }
                 }
+                Spacer(modifier = Modifier.width(10.dp))
                 Button(
                     onClick = { receiptPicker.launch("image/*") },
                     enabled = !isScanningReceipt,
                     colors = ButtonDefaults.buttonColors(containerColor = RetemBlue),
-                    shape = CircleShape
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
                 ) {
                     if (isScanningReceipt) {
                         CircularProgressIndicator(
@@ -349,21 +387,16 @@ fun RatesSetupScreen(
                             color = RetemWhite
                         )
                     } else {
-                        Text("Scan Bill")
+                        Text("Scan Bill", fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
         }
 
-        // 3. Kuryente Provider & Rate
-        Card(
-            shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = RetemCard),
-            border = BorderStroke(1.dp, RetemCardBorder),
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        // Kuryente Provider & Rate
+        RetemCardSurface {
             Column(
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier.padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
@@ -382,40 +415,34 @@ fun RatesSetupScreen(
                         Text("Kuryente", style = MaterialTheme.typography.titleMedium)
                     }
                     if (elecProvider.officialSourceUrl.isNotBlank()) {
-                        Icon(
-                            imageVector = PhosphorIcons.Regular.ArrowSquareOut,
-                            contentDescription = "Official site",
-                            tint = RetemWhite,
-                            modifier = Modifier
-                                .size(20.dp)
-                                .clickable {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(elecProvider.officialSourceUrl)))
-                                }
+                        RetemIconButton(
+                            icon = PhosphorIcons.Regular.ArrowSquareOut,
+                            contentDescription = "Open official tariff page",
+                            onClick = {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(elecProvider.officialSourceUrl)))
+                            },
+                            tint = RetemTextSecondary,
+                            iconSize = 19.dp,
+                            touchSize = 36.dp
                         )
                     }
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     UtilityProvider.electricityProviders().forEach { p ->
-                        val selected = elecProvider == p
-                        Surface(
-                            shape = CircleShape,
-                            color = if (selected) RetemBlue else RetemBlack,
-                            border = BorderStroke(1.dp, if (selected) RetemBlue else RetemCardBorder),
-                            modifier = Modifier.clickable {
+                        RetemPillChip(
+                            label = p.shortName,
+                            selected = elecProvider == p,
+                            onClick = {
                                 elecProvider = p
                                 if (p == UtilityProvider.MERALCO) {
                                     elecRateText = OfficialTariffEngine.DEFAULT_MERALCO_RATE_PER_KWH.toString()
                                 }
                             }
-                        ) {
-                            Text(
-                                text = p.shortName,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = RetemWhite,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                            )
-                        }
+                        )
                     }
                 }
 
@@ -425,9 +452,9 @@ fun RatesSetupScreen(
                         onValueChange = { elecRateText = it },
                         label = { Text("₱/kWh") },
                         singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(RetemInputRadius),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        colors = retemTextFieldColors(),
+                        colors = retemInputColors(),
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
@@ -435,24 +462,19 @@ fun RatesSetupScreen(
                         onValueChange = { elecInitialText = it },
                         label = { Text("Start kWh") },
                         singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(RetemInputRadius),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        colors = retemTextFieldColors(),
+                        colors = retemInputColors(),
                         modifier = Modifier.weight(1f)
                     )
                 }
             }
         }
 
-        // 4. Tubig Provider & Rate
-        Card(
-            shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = RetemCard),
-            border = BorderStroke(1.dp, RetemCardBorder),
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        // Tubig Provider & Rate
+        RetemCardSurface {
             Column(
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier.padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
@@ -471,35 +493,29 @@ fun RatesSetupScreen(
                         Text("Tubig", style = MaterialTheme.typography.titleMedium)
                     }
                     if (waterProvider.officialSourceUrl.isNotBlank()) {
-                        Icon(
-                            imageVector = PhosphorIcons.Regular.ArrowSquareOut,
-                            contentDescription = "Official site",
-                            tint = RetemWhite,
-                            modifier = Modifier
-                                .size(20.dp)
-                                .clickable {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(waterProvider.officialSourceUrl)))
-                                }
+                        RetemIconButton(
+                            icon = PhosphorIcons.Regular.ArrowSquareOut,
+                            contentDescription = "Open official tariff page",
+                            onClick = {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(waterProvider.officialSourceUrl)))
+                            },
+                            tint = RetemTextSecondary,
+                            iconSize = 19.dp,
+                            touchSize = 36.dp
                         )
                     }
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     UtilityProvider.waterProviders().forEach { p ->
-                        val selected = waterProvider == p
-                        Surface(
-                            shape = CircleShape,
-                            color = if (selected) RetemBlue else RetemBlack,
-                            border = BorderStroke(1.dp, if (selected) RetemBlue else RetemCardBorder),
-                            modifier = Modifier.clickable { waterProvider = p }
-                        ) {
-                            Text(
-                                text = p.shortName,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = RetemWhite,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                            )
-                        }
+                        RetemPillChip(
+                            label = p.shortName,
+                            selected = waterProvider == p,
+                            onClick = { waterProvider = p }
+                        )
                     }
                 }
 
@@ -510,9 +526,9 @@ fun RatesSetupScreen(
                             onValueChange = { waterFcdaText = it },
                             label = { Text("FCDA %") },
                             singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(RetemInputRadius),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            colors = retemTextFieldColors(),
+                            colors = retemInputColors(),
                             modifier = Modifier.weight(1f)
                         )
                     } else {
@@ -521,9 +537,9 @@ fun RatesSetupScreen(
                             onValueChange = { waterRateText = it },
                             label = { Text("₱/m³") },
                             singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(RetemInputRadius),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            colors = retemTextFieldColors(),
+                            colors = retemInputColors(),
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -532,23 +548,23 @@ fun RatesSetupScreen(
                         onValueChange = { waterInitialText = it },
                         label = { Text("Start m³") },
                         singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(RetemInputRadius),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        colors = retemTextFieldColors(),
+                        colors = retemInputColors(),
                         modifier = Modifier.weight(1f)
                     )
                 }
             }
         }
 
-        // Save Rounded Button
+        // Save Settings Action
         Button(
             onClick = {
                 val days = durationDaysText.toLongOrNull()?.coerceIn(1L, 730L) ?: uiState.totalDays.toLong()
                 val zone = ZoneId.systemDefault()
                 val startDate = Instant.ofEpochMilli(startDateMillis).atZone(zone).toLocalDate()
                 val endDate = startDate.plusDays(days)
-                val label = "${startDate.format(DateTimeFormatter.ofPattern("MMM d"))} – ${endDate.format(DateTimeFormatter.ofPattern("MMM d"))}"
+                val label = "${startDate.format(DateTimeFormatter.ofPattern("MMM d"))} - ${endDate.format(DateTimeFormatter.ofPattern("MMM d"))}"
                 val updated = cycle.copy(
                     label = label,
                     startDateMillis = startDate.atStartOfDay(zone).toInstant().toEpochMilli(),
@@ -575,26 +591,20 @@ fun RatesSetupScreen(
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Save", fontWeight = FontWeight.SemiBold)
+            Text("Save Changes", fontWeight = FontWeight.SemiBold)
         }
 
-        // 5. Dedicated App Updates & Changelog Navigation Card
-        val updaterState by viewModel.updaterState.collectAsStateWithLifecycle()
-        Card(
-            shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = RetemCard),
-            border = BorderStroke(1.dp, RetemCardBorder),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
+        // Section 3: App
+        Spacer(modifier = Modifier.height(2.dp))
+        RetemSectionLabel("App")
+
+        RetemCardSurface {
+            Column {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onOpenUpdater() }
-                        .padding(vertical = 2.dp),
+                        .clickable(role = Role.Button) { onOpenUpdater() }
+                        .padding(horizontal = 18.dp, vertical = 15.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -606,7 +616,7 @@ fun RatesSetupScreen(
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(12.dp))
-                        Column {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text("App Updates", style = MaterialTheme.typography.titleMedium)
                             Text(
                                 text = updaterState.availableUpdate?.let { "v${it.latestVersion} available" }
@@ -619,16 +629,21 @@ fun RatesSetupScreen(
                     Icon(
                         imageVector = PhosphorIcons.Regular.CaretRight,
                         contentDescription = null,
-                        tint = RetemWhite,
+                        tint = RetemTextSecondary,
                         modifier = Modifier.size(18.dp)
                     )
                 }
 
+                HorizontalDivider(
+                    color = RetemDivider,
+                    modifier = Modifier.padding(horizontal = 18.dp)
+                )
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onOpenChangelog() }
-                        .padding(vertical = 2.dp),
+                        .clickable(role = Role.Button) { onOpenChangelog() }
+                        .padding(horizontal = 18.dp, vertical = 15.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -645,14 +660,18 @@ fun RatesSetupScreen(
                     Icon(
                         imageVector = PhosphorIcons.Regular.CaretRight,
                         contentDescription = null,
-                        tint = RetemWhite,
+                        tint = RetemTextSecondary,
                         modifier = Modifier.size(18.dp)
                     )
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(84.dp))
+        Spacer(
+            modifier = Modifier
+                .navigationBarsPadding()
+                .height(RetemFloatingNavClearance)
+        )
     }
 }
 
@@ -674,11 +693,11 @@ private fun ReceiptLearnDialog(
         Card(
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = RetemCardSolid),
-            border = BorderStroke(1.dp, RetemBlue),
+            border = BorderStroke(1.dp, RetemBlue.copy(alpha = 0.7f)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(20.dp),
+                modifier = Modifier.padding(22.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -714,9 +733,9 @@ private fun ReceiptLearnDialog(
                     onValueChange = { rateText = it },
                     label = { Text("Rate (₱/$unit)") },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(RetemInputRadius),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    colors = retemTextFieldColors(),
+                    colors = retemInputColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -725,9 +744,9 @@ private fun ReceiptLearnDialog(
                     onValueChange = { daysText = it.filter(Char::isDigit) },
                     label = { Text("Billing Days") },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(RetemInputRadius),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    colors = retemTextFieldColors(),
+                    colors = retemInputColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -739,7 +758,9 @@ private fun ReceiptLearnDialog(
                         onClick = onDismiss,
                         border = BorderStroke(1.dp, RetemCardBorder),
                         shape = CircleShape,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp)
                     ) {
                         Text("Cancel", color = RetemWhite)
                     }
@@ -749,9 +770,11 @@ private fun ReceiptLearnDialog(
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = RetemBlue),
                         shape = CircleShape,
-                        modifier = Modifier.weight(1.2f)
+                        modifier = Modifier
+                            .weight(1.2f)
+                            .height(46.dp)
                     ) {
-                        Text("Apply")
+                        Text("Apply", fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
